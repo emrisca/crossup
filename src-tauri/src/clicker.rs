@@ -1,17 +1,8 @@
 //! The auto clicker engine.
 //!
-//! The promise this has to keep is the one inaccurate auto clickers break:
-//! *click at the rate that was asked for*. Two things make that work.
-//!
-//! 1. **Absolute deadlines.** Every click's due time is computed from the run's
-//!    start (`start + n * interval`), never as `now + interval`. A late wake-up
-//!    therefore does not push every later click late with it; the engine sends
-//!    the clicks that have come due and carries on from the original grid.
-//! 2. **A 1 ms timer.** Windows' default scheduler tick is about 15.6 ms, which
-//!    quietly turns "click every 2 ms" into "click every 16 ms". The engine asks
-//!    the kernel for a 1 ms resolution for the length of the run
-//!    ([`crate::input::TimerResolution`]), then sleeps and spins to land on the
-//!    grid.
+//! Pace clicks against a monotonic clock. Ordinary wake-up jitter stays on the
+//! deadline grid. If the machine falls behind, resume from the next interval
+//! instead of injecting a backlog into the Windows input queue.
 //!
 //! Everything Windows-shaped lives behind [`Machine`], so the whole engine runs
 //! in tests against a fake clock with no mouse attached.
@@ -716,8 +707,8 @@ pub trait Machine {
     fn wait_until(&mut self, deadline_ms: f64, stop: &AtomicBool) -> bool;
     fn press(&mut self, source: Source);
     fn release(&mut self, source: Source);
-    /// `count` complete press/release pairs in one call.
-    fn batch(&mut self, source: Source, count: u64);
+    /// A complete press/release pair. False if Windows could not insert it.
+    fn tap(&mut self, source: Source) -> bool;
     /// Move the cursor; a `duration_ms` of 0 jumps straight there.
     fn move_to(&mut self, x: i32, y: i32, duration_ms: u32);
     fn cursor(&mut self) -> (i32, i32);
@@ -763,7 +754,7 @@ impl Default for WindowsMachine {
 /// spinning instead. The window is a share of the interval rather than a fixed
 /// millisecond, because at 500 CPS spinning for a fixed 1.5 ms would mean
 /// spinning through most of every cycle: there the sleep overshoot is cheaper
-/// than the CPU, and the catch-up batch keeps the rate right anyway.
+/// than the CPU.
 fn wait_precise(deadline_ms: f64, epoch: Instant, stop: &AtomicBool) -> bool {
     let now_ms = epoch.elapsed().as_secs_f64() * 1_000.0;
     let spin = ((deadline_ms - now_ms) / 8.0).clamp(0.2, 1.5);
@@ -817,19 +808,10 @@ impl Machine for WindowsMachine {
         }
     }
 
-    fn batch(&mut self, source: Source, count: u64) {
-        let count = count as usize;
+    fn tap(&mut self, source: Source) -> bool {
         match source {
-            Source::Mouse(button) => input::click_batch(button, count),
-            Source::Key { scan, shift } => {
-                if shift {
-                    input::key(0x2A, true);
-                }
-                input::key_batch(scan, count);
-                if shift {
-                    input::key(0x2A, false);
-                }
-            }
+            Source::Mouse(button) => input::click(button),
+            Source::Key { scan, shift } => input::key_tap(scan, shift),
         }
     }
 
@@ -935,10 +917,6 @@ impl Progress {
     }
 }
 
-/// Longest batch handed to one `SendInput` call. A batch is how the engine
-/// catches up after a stall, but a huge one would ignore the stop button.
-const MAX_BATCH: u64 = 64;
-
 /// How often the failsafes and the target list are re-checked while waiting.
 const CHECK_MS: f64 = 20.0;
 
@@ -952,9 +930,8 @@ pub fn run(
     let cycle = cycle_ms(settings);
     let hold = hold_ms(settings, cycle);
     let source = Source::of(settings);
-    // The one-click-per-`SendInput` path is only for plain clicks: a duty
-    // cycle, a double click or an aim at a point all need their own steps.
-    let batched = hold <= 0.0 && !settings.double_click && settings.points.is_empty();
+    let check_screen_bounds = settings.edge_stop.enabled || settings.corner_stop.enabled;
+    let plain_tap = hold <= 0.0 && !settings.double_click && settings.points.is_empty();
     let mut rng = Rng::from_clock();
     let mut rotation = PointRotation::new(&settings.points);
     let start = machine.now_ms();
@@ -963,9 +940,7 @@ pub fn run(
     let mut reason = String::from("Stopped");
     let mut escape = EscapeGuard::default();
     escape.baseline(machine.escape_presses());
-    // The deadline the next click is due on. It advances by one interval at a
-    // time — jittered when a random rate is set — so the run keeps a grid of its
-    // own instead of drifting with each slow wake-up.
+    // Advance along the grid while Windows can keep up, then re-anchor after a stall.
     let mut due = start + jittered_cycle_ms(settings, &mut rng);
     // Whether a pause zone is holding the run right now.
     let mut held = false;
@@ -996,8 +971,11 @@ pub fn run(
 
         // Then the cursor failsafes: reaching for the mouse is the other way a
         // runaway run is stopped by hand.
-        let cursor = machine.cursor();
-        let monitors = machine.monitors();
+        let cursor = if check_screen_bounds || settings.zones_enabled {
+            machine.cursor()
+        } else {
+            (0, 0)
+        };
         let zone = if settings.zones_enabled {
             zone_at(cursor, &settings.stop_zones)
         } else {
@@ -1010,14 +988,17 @@ pub fn run(
             reason = format!("Stopped — the cursor entered zone {}", index + 1);
             break;
         }
-        if let Some(hit) = failsafe(cursor, &monitors, settings) {
-            reason = format!("Stopped — {hit}");
-            break;
+        if check_screen_bounds {
+            if let Some(hit) = failsafe(cursor, &machine.monitors(), settings) {
+                reason = format!("Stopped — {hit}");
+                break;
+            }
         }
 
         // A target list pauses rather than stops, because the run is meant to
         // continue when the program comes back to the front.
         if settings.targets.enabled && !target_allows(&settings.targets, &machine.foreground()) {
+            held = true;
             let resume = machine.now_ms() + CHECK_MS;
             if !machine.wait_until(resume, &stop) {
                 reason = "Stopped while waiting for a listed program".to_string();
@@ -1043,43 +1024,39 @@ pub fn run(
             due = machine.now_ms() + jittered_cycle_ms(settings, &mut rng);
         }
 
-        if !batched {
-            if !machine.wait_until(due, &stop) {
-                break;
-            }
-            clicks += press_cycle(settings, machine, &mut rotation, &mut rng, source, hold, cycle, &stop);
-            progress.set_clicks(clicks);
-            due += jittered_cycle_ms(settings, &mut rng);
-            continue;
-        }
-
-        // The fast path: every click this configuration has earned by now, in
-        // one batch. At 200 CPS that is one `SendInput` per wake-up carrying a
-        // click or two; after a stall it is the catch-up.
         let now = machine.now_ms();
-        let mut owed: u64 = 0;
-        while due <= now && owed < MAX_BATCH {
-            owed += 1;
-            due += jittered_cycle_ms(settings, &mut rng);
-        }
-        if owed == 0 {
-            if !machine.wait_until(due, &stop) {
+        if now < due {
+            let limit = if settings.time_limit_secs > 0.0 {
+                start + settings.time_limit_secs * 1_000.0
+            } else {
+                f64::INFINITY
+            };
+            if !machine.wait_until(due.min(now + CHECK_MS).min(limit), &stop) {
                 break;
             }
             continue;
         }
 
-        if settings.max_clicks > 0 {
-            owed = owed.min((settings.max_clicks - clicks).max(0) as u64);
-            if owed == 0 {
-                reason = format!("Reached the {}-click limit", settings.max_clicks);
+        if plain_tap {
+            if !machine.tap(source) {
+                reason = "Stopped — Windows did not accept the input".into();
                 break;
             }
+            clicks += 1;
+        } else {
+            let allow_second = settings.max_clicks <= 0 || settings.max_clicks - clicks > 1;
+            clicks += press_cycle(settings, machine, &mut rotation, &mut rng, source, hold, cycle, allow_second, &stop);
         }
-
-        machine.batch(source, owed);
-        clicks += owed as i64;
         progress.set_clicks(clicks);
+
+        let interval = jittered_cycle_ms(settings, &mut rng);
+        let finished = machine.now_ms();
+        let next_due = due + interval;
+        due = if now - due >= interval / 2.0 || finished >= next_due {
+            (now + interval).max(finished + interval / 2.0)
+        } else {
+            next_due
+        };
     }
 
     let elapsed_secs = (machine.now_ms() - start) / 1_000.0;
@@ -1107,6 +1084,7 @@ fn press_cycle(
     source: Source,
     hold: f64,
     cycle: f64,
+    allow_second: bool,
     stop: &AtomicBool,
 ) -> i64 {
     if !rotation.is_empty() {
@@ -1134,7 +1112,7 @@ fn press_cycle(
     }
     machine.release(source);
 
-    if settings.double_click {
+    if settings.double_click && allow_second {
         let gap = double_gap_ms(settings, cycle);
         let second_at = machine.now_ms() + gap;
         if gap > 0.0 && !machine.wait_until(second_at, stop) {
@@ -1171,7 +1149,7 @@ mod tests {
     enum Event {
         Press(f64, Source),
         Release(f64, Source),
-        Batch(f64, u64),
+        Tap(f64),
         Move(f64, i32, i32),
     }
 
@@ -1224,9 +1202,9 @@ mod tests {
             self.log.iter().filter_map(&pick).collect()
         }
 
-        fn batch_times(&self) -> Vec<f64> {
+        fn tap_times(&self) -> Vec<f64> {
             self.times(|event| match event {
-                Event::Batch(at, _) => Some(*at),
+                Event::Tap(at) => Some(*at),
                 _ => None,
             })
         }
@@ -1235,7 +1213,7 @@ mod tests {
             self.log
                 .iter()
                 .map(|event| match event {
-                    Event::Batch(_, count) => *count,
+                    Event::Tap(_) => 1,
                     Event::Press(..) => 1,
                     _ => 0,
                 })
@@ -1288,9 +1266,10 @@ mod tests {
             self.log.push(Event::Release(at, source));
         }
 
-        fn batch(&mut self, _source: Source, count: u64) {
+        fn tap(&mut self, _source: Source) -> bool {
             let at = self.now_ms();
-            self.log.push(Event::Batch(at, count));
+            self.log.push(Event::Tap(at));
+            true
         }
 
         fn move_to(&mut self, x: i32, y: i32, _duration_ms: u32) {
@@ -1407,7 +1386,7 @@ mod tests {
         let mut machine = Fake::new(1_050.0);
         let outcome = machine.run(&steady(10.0));
 
-        let times = machine.batch_times();
+        let times = machine.tap_times();
         assert!(times.len() >= 10, "expected ten clicks, saw {times:?}");
         for (index, at) in times.iter().take(10).enumerate() {
             let expected = 100.0 * (index as f64 + 1.0);
@@ -1427,7 +1406,7 @@ mod tests {
         machine.overshoot_ms = 7.0;
         let outcome = machine.run(&steady(10.0));
 
-        let times = machine.batch_times();
+        let times = machine.tap_times();
         assert!(times.len() >= 20, "expected the run to keep clicking, saw {times:?}");
         for pair in times.windows(2) {
             let gap = pair[1] - pair[0];
@@ -1441,6 +1420,17 @@ mod tests {
             "the achieved rate should stay near 10, got {}",
             outcome.achieved_cps
         );
+    }
+
+    #[test]
+    fn a_slow_scheduler_reduces_the_rate_without_catch_up_bursts() {
+        let mut machine = Fake::new(300.0);
+        machine.overshoot_ms = 12.0;
+        let outcome = machine.run(&steady(400.0));
+        let times = machine.tap_times();
+        assert!(times.len() > 5);
+        assert!(times.windows(2).all(|pair| pair[1] - pair[0] >= 2.5));
+        assert!(outcome.achieved_cps < outcome.requested_cps);
     }
 
     #[test]
@@ -1534,14 +1524,27 @@ mod tests {
     }
 
     #[test]
-    fn the_click_limit_also_stops_a_batched_run_exactly() {
+    fn a_double_click_respects_an_odd_click_limit() {
+        let mut machine = Fake::new(2_000.0);
+        let outcome = machine.run(&ClickerSettings {
+            double_click: true,
+            max_clicks: 5,
+            ..steady(10.0)
+        });
+
+        assert_eq!(machine.click_count(), 5);
+        assert_eq!(outcome.clicks, 5);
+    }
+
+    #[test]
+    fn the_click_limit_also_stops_a_high_rate_run_exactly() {
         let mut machine = Fake::new(60_000.0);
         let outcome = machine.run(&ClickerSettings {
             max_clicks: 7,
             ..steady(400.0)
         });
 
-        assert_eq!(outcome.clicks, 7, "a batch must not overshoot the limit");
+        assert_eq!(outcome.clicks, 7, "a high rate must not overshoot the limit");
         assert!(outcome.stop_reason.contains("7-click limit"), "{}", outcome.stop_reason);
     }
 
@@ -1882,7 +1885,7 @@ mod tests {
         });
 
         assert_eq!(outcome.clicks, 0);
-        assert!(machine.batch_times().is_empty());
+        assert!(machine.tap_times().is_empty());
         assert!(
             outcome.stop_reason.contains("zone 1"),
             "the reason should name the zone, said “{}”",
@@ -1924,7 +1927,7 @@ mod tests {
             ..steady(10.0)
         });
 
-        let times = machine.batch_times();
+        let times = machine.tap_times();
         assert!(
             times.len() >= 5,
             "expected clicks either side of the hold, saw {times:?}"
@@ -2006,7 +2009,7 @@ mod tests {
         });
 
         assert_eq!(outcome.clicks, 0, "nothing should be clicked in Discord");
-        assert!(machine.batch_times().is_empty());
+        assert!(machine.tap_times().is_empty());
         assert!(
             outcome.stop_reason.contains("waiting for a listed program"),
             "the reason should say what it was waiting for, said “{}”",
@@ -2097,7 +2100,7 @@ mod tests {
             ..steady(10.0)
         });
 
-        let times = machine.batch_times();
+        let times = machine.tap_times();
         assert!(times.len() >= 14, "expected roughly twenty clicks, saw {}", times.len());
         let gaps: Vec<f64> = times.windows(2).map(|pair| pair[1] - pair[0]).collect();
         let mut rounded: Vec<i64> = gaps.iter().map(|gap| gap.round() as i64).collect();

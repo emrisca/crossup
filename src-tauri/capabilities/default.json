@@ -3,5 +3,10 @@
   "identifier": "default",
   "description": "Core defaults for the Crossup windows. The region picker is created from Rust, so it needs the core commands as well; no plugin is reachable from JavaScript.",
   "windows": ["main", "picker"],
-  "permissions": ["core:default"]
+  "permissions": ["core:default",
+    "core:window:allow-start-dragging",
+    "core:window:allow-internal-toggle-maximize",
+    "core:window:allow-toggle-maximize",
+    "core:window:allow-minimize",
+    "core:window:allow-close"]
 }

@@ -1,5 +1,5 @@
+import { Button } from "@/components/ui/button";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { PressDepth } from "@/components/interior/press-depth";
 import { SegmentedControl } from "@/components/interior/segmented-control";
 import {
   call,
@@ -21,6 +21,8 @@ import { HotkeyField } from "./HotkeyField";
 import { KeyBinder } from "./Mappings";
 import { NumberField } from "./NumberField";
 import { pushUndo } from "./undo";
+
+const isWheelShortcut = (hotkey: string) => /(?:^|\+)(?:wheel|scroll)(?:up|down)$/i.test(hotkey);
 
 const UNIT_MS: Record<ClickerSettings["rateUnit"], number> = {
   second: 1_000,
@@ -290,48 +292,47 @@ export function AutoClickerTab({
               className={`hb__gear-dot${running ? "" : " hb__gear-dot--off"}`}
               aria-hidden="true"
             />
-            {running ? "Clicking" : "Idle"}
+            {running ? "Clicking" : view.clicker_enabled ? "Idle" : "Off"}
           </span>
         </div>
 
         <div className="hb__actions">
           {running ? (
-            <PressDepth depth={3} tilt={5} className="hb__press--flag" onClick={stop}>
+            <Button type="button" variant="destructive" onClick={stop}>
               Stop
-            </PressDepth>
+            </Button>
           ) : (
-            <PressDepth
-              depth={3}
-              tilt={5}
+            <Button type="button"
               disabled={!view.clicker_enabled}
               onClick={() => {
                 if (view.clicker_enabled) start();
               }}
             >
               Start clicking
-            </PressDepth>
+            </Button>
           )}
           <HotkeyField
             label="Start shortcut"
 
             value={draft.hotkey}
-            onChange={(hotkey) => update({ hotkey })}
+            onChange={(hotkey) => update({ hotkey, holdMode: draft.holdMode && !isWheelShortcut(hotkey) })}
           />
           <SegmentedControl
             label="Activation"
             options={[
               { value: "toggle", label: "Toggle" },
-              { value: "hold", label: "Hold" },
+              { value: "hold", label: "Hold", disabled: isWheelShortcut(draft.hotkey) },
             ]}
             value={draft.holdMode ? "hold" : "toggle"}
             onValueChange={(value) => update({ holdMode: value === "hold" })}
           />
         </div>
 
+        {!view.clicker_enabled && <p className="hb__warn">Enable Auto clicker in the Tools menu to start.</p>}
+
         {tooFast && (
           <p className="hb__warn">
-            {cps.toFixed(0)} clicks a second is past the point Windows can pace;
-            the run will be refused.
+            The clicker accepts up to 1,000 clicks per second.
           </p>
         )}
 
@@ -568,7 +569,7 @@ export function AutoClickerTab({
                   }
                 />
                 <span className="hb__field-label">px</span>
-                <button
+                <Button variant="ghost" size="custom"
                   type="button"
                   className="hb__delete"
                   aria-label={`Remove the point at ${point.x}, ${point.y}`}
@@ -581,27 +582,27 @@ export function AutoClickerTab({
                   }}
                 >
                   ×
-                </button>
+                </Button>
               </div>
             ))}
           </div>
           <div className="hb__row-actions">
-            <button
+            <Button variant="ghost" size="custom"
               type="button"
               className="hb__mini"
               disabled={drawing !== null}
               onClick={() => draw("point", -1)}
             >
               {drawing?.purpose === "point" ? "Waiting for a spot…" : "Pick a spot…"}
-            </button>
+            </Button>
             {draft.points.length > 0 && (
-              <button
+              <Button variant="ghost" size="custom"
                 type="button"
                 className="hb__mini"
                 onClick={() => update({ points: [] })}
               >
                 Clear
-              </button>
+              </Button>
             )}
           </div>
           <Line label="Humanise" note="Spreads each click inside the radius and moves the cursor instead of jumping.">
@@ -758,7 +759,7 @@ export function AutoClickerTab({
                 {draft.targets.programs.map((entry) => (
                   <span className="hb__tag" key={entry}>
                     {entry}
-                    <button
+                    <Button variant="ghost" size="custom"
                       type="button"
                       aria-label={`Remove ${entry}`}
                       onClick={() => {
@@ -775,7 +776,7 @@ export function AutoClickerTab({
                       }}
                     >
                       ×
-                    </button>
+                    </Button>
                   </span>
                 ))}
                 {draft.targets.programs.length === 0 && (
@@ -794,9 +795,9 @@ export function AutoClickerTab({
                     if (event.key === "Enter") addProgram();
                   }}
                 />
-                <button type="button" className="hb__mini" onClick={addProgram}>
+                <Button variant="ghost" size="custom" type="button" className="hb__mini" onClick={addProgram}>
                   Add
-                </button>
+                </Button>
               </div>
               <datalist id="hb-programs">
                 {processes.map((name) => (
@@ -847,7 +848,7 @@ export function AutoClickerTab({
                           <option value="start">Carry on</option>
                         </select>
                         <span className="hb__spacer" />
-                        <button
+                        <Button variant="ghost" size="custom"
                           type="button"
                           className="hb__delete"
                           aria-label={`Remove zone ${index + 1}`}
@@ -862,7 +863,7 @@ export function AutoClickerTab({
                           }}
                         >
                           ×
-                        </button>
+                        </Button>
                       </div>
                       <div className="hb__zone-fields">
                         {(
@@ -891,14 +892,14 @@ export function AutoClickerTab({
                         ))}
                       </div>
                       <div className="hb__zone-capture">
-                        <button
+                        <Button variant="ghost" size="custom"
                           type="button"
                           className="hb__mini"
                           disabled={drawing !== null}
                           onClick={() => draw("zone", index)}
                         >
                           {drawingHere ? "Drag on the screen…" : "Draw on screen"}
-                        </button>
+                        </Button>
                       </div>
                     </div>
                   );
@@ -910,7 +911,7 @@ export function AutoClickerTab({
                 )}
               </div>
               <div className="hb__row-actions">
-                <button
+                <Button variant="ghost" size="custom"
                   type="button"
                   className="hb__mini"
                   disabled={drawing !== null}
@@ -919,15 +920,15 @@ export function AutoClickerTab({
                   {drawing?.purpose === "zone" && drawing.index < 0
                     ? "Drag on the screen…"
                     : "Draw a zone"}
-                </button>
+                </Button>
                 {draft.stopZones.length > 0 && (
-                  <button
+                  <Button variant="ghost" size="custom"
                     type="button"
                     className="hb__mini"
                     onClick={() => update({ stopZones: [] })}
                   >
                     Clear
-                  </button>
+                  </Button>
                 )}
               </div>
               
@@ -935,7 +936,7 @@ export function AutoClickerTab({
           )}
         </Card>
 
-        <button
+        <Button variant="ghost" size="custom"
           type="button"
           className="hb__mini hb__mini--wide"
           onClick={() => {
@@ -944,7 +945,7 @@ export function AutoClickerTab({
           }}
         >
           Reset the clicker to its defaults
-        </button>
+        </Button>
       </aside>
     </div>
   );
@@ -1012,7 +1013,7 @@ function GuardGrid({
     <div className="hb__guards">
       {entries.map((entry) => (
         <div className="hb__guard" key={entry.key}>
-          <button
+          <Button variant="ghost" size="custom"
             type="button"
             className="hb__chip"
             aria-pressed={entry.guard.on}
@@ -1020,7 +1021,7 @@ function GuardGrid({
             onClick={() => entry.patch({ ...entry.guard, on: !entry.guard.on })}
           >
             {entry.label}
-          </button>
+          </Button>
           <input
             className="hb__field hb__num"
             type="number"

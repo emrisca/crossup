@@ -1,9 +1,10 @@
+import { useAppearance } from "@/theme/appearance";
+import { Button } from "@/components/ui/button";
+import { getCurrentWindow } from "@tauri-apps/api/window";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Settings, SlidersHorizontal } from "lucide-react";
-import { PressDepth } from "@/components/interior/press-depth";
+import { Minus, Moon, Settings, SlidersHorizontal, Square, Sun, X } from "lucide-react";
 import { Popover } from "@/components/interior/popover";
 import { Tabs } from "@/components/interior/tabs";
-import { ThemeProvider, useTheme } from "@/theme/ThemeProvider";
 import {
   AUTOSTART_EXE,
   call,
@@ -14,7 +15,6 @@ import {
   type View,
 } from "@/bridge";
 import { AutoClickerTab } from "./AutoClickerTab";
-import { AppearanceDialog } from "./AppearanceDialog";
 import { AddProfileDialog, MappingDialog, SettingsDialog, SocdDialog } from "./Dialogs";
 import { MacrosTab } from "./MacrosTab";
 import { RemapperTab } from "./RemapperTab";
@@ -101,7 +101,7 @@ function ToolMenu({
     >
       <div className="hb__tools-menu" role="group" aria-label="Tools">
         {tools.map((tool) => (
-          <button
+          <Button variant="ghost" size="custom"
             key={tool.value}
             type="button"
             role="switch"
@@ -115,7 +115,7 @@ function ToolMenu({
               <span className="hb__row-note">{tool.note}</span>
             </span>
             <span className="hb__switch" aria-hidden="true" />
-          </button>
+          </Button>
         ))}
       </div>
     </Popover>
@@ -123,15 +123,8 @@ function ToolMenu({
 }
 
 export function App() {
-  return (
-    <ThemeProvider>
-      <Shell />
-    </ThemeProvider>
-  );
-}
-
-function Shell() {
-  const { palette } = useTheme();
+  const [appearance, setAppearance, darkAppearance] = useAppearance();
+  const nextAppearance = darkAppearance ? "Light" : "Dark";
   const [view, setView] = useState<View | null>(null);
   const [activity, setActivity] = useState<Activity | null>(null);
   const [tab, setTab] = useState(readTab);
@@ -149,7 +142,6 @@ function Shell() {
   const [error, setError] = useState<string | null>(null);
 
   const [settingsOpen, setSettingsOpen] = useState(false);
-  const [appearanceOpen, setAppearanceOpen] = useState(false);
   const [addProfileOpen, setAddProfileOpen] = useState(false);
   const [socdOpen, setSocdOpen] = useState(false);
   const [editorOpen, setEditorOpen] = useState(false);
@@ -274,35 +266,12 @@ function Shell() {
     );
   }
 
-  const native = isTauri();
-  // The header reports whether the hook is in place at all. What each tool does
-  // with it is that tool's own switch, in the header's Tools menu.
-  const live = native && view.installed;
-  const status = !native ? "Preview" : live ? "Active" : "No hook";
-  const offCount = [
-    view.hook_enabled,
-    view.clicker_enabled,
-    view.typer_enabled,
-    view.macros_enabled,
-    view.replay_enabled,
-  ].filter((on) => !on).length;
   // One strip, one answer: a shortcut the engine could not take, and anything
   // asked for that could not happen, printed together and dismissable as a set.
   const notices = [...(activity?.hotkeyErrors ?? []), ...(activity?.alerts ?? [])];
   const runningClicker = activity?.running === "clicker";
   const runningTyper = activity?.running === "typer";
   const runningReplay = activity?.running === "replay";
-  const runningMacro =
-    Boolean(activity?.running) && !runningClicker && !runningTyper && !runningReplay;
-  // Which tools are off, by name: a footer of five switch states is a chain
-  // nobody scans, but "typer and macros off" is one thing to read.
-  const offNames = [
-    !view.hook_enabled && "remapper",
-    !view.clicker_enabled && "clicker",
-    !view.typer_enabled && "typer",
-    !view.macros_enabled && "macros",
-    !view.replay_enabled && "replayer",
-  ].filter((name): name is string => Boolean(name));
   // The same switches, in the order the strip draws them. A tool that is off is
   // still a tab you can open: the mark is a status, not a lock.
   const toolOn: Record<string, boolean> = {
@@ -324,96 +293,6 @@ function Shell() {
 
   return (
     <div className="hb hb--shell">
-      <header className="hb__top mat-panel">
-        <span className="hb__mark" aria-hidden="true">
-          <svg width="13" height="13" viewBox="0 0 16 16" fill="none">
-            <path
-              d="M2.5 8h11M8 2.5v11"
-              stroke="currentColor"
-              strokeWidth="1.6"
-              strokeLinecap="round"
-            />
-            <circle cx="8" cy="8" r="2.2" fill="currentColor" />
-          </svg>
-        </span>
-        <span className="hb__brand-name">Crossup</span>
-
-        <span className={`hb__pill${live ? " hb__pill--on" : ""}`}>
-          <span
-            className={`hb__gear-dot${live ? "" : " hb__gear-dot--off"}`}
-            aria-hidden="true"
-          />
-          {status}
-        </span>
-
-        {offCount > 0 && (
-          <span className="hb__pill hb__pill--off" title="A tool is switched off in the Tools menu">
-            {offCount === 1 ? "1 tool off" : `${offCount} tools off`}
-          </span>
-        )}
-
-        {activity?.running && (
-          <span className="hb__pill hb__pill--on hb__pill--live">
-            <span className="hb__pulse" aria-hidden="true" />
-            {runningClicker
-              ? `clicking · ${activity.clicks.toLocaleString()}`
-              : runningTyper
-                ? "typing"
-                : runningReplay
-                  ? "replaying"
-                  : activity.running}
-          </span>
-        )}
-
-        <span className="hb__spacer" />
-
-        <span className="hb__brand-note" title="Program currently in front">
-          {view.program || "no foreground program"}
-        </span>
-        <ToolMenu
-          tools={tools}
-          onToggle={(tool, enabled) => void run("set_tool_enabled", { tool, enabled })}
-        />
-        <button
-          type="button"
-          className="hb__icon"
-          aria-label="Open settings"
-          title="Settings"
-          onClick={() => setSettingsOpen(true)}
-        >
-          <Settings size={16} strokeWidth={1.6} aria-hidden="true" />
-        </button>
-      </header>
-
-      {/* Only while a newer release is waiting: one row, and Later hides it for
-          the rest of the run. */}
-      <UpdateBanner />
-
-      {/* A shortcut the engine could not take, and anything that was asked for
-          and could not happen, share one strip: a key that does nothing and says
-          nothing is the same failure as a replay that does nothing and says
-          nothing. Each tab used to print its own copy in a corner, so both were
-          invisible on the tab that set them. */}
-      {notices.length > 0 && (
-        <div className="hb__notices" role="status">
-          <div className="hb__notices-list">
-            {notices.map((message) => (
-              <p className="hb__warn" key={message}>
-                {message}
-              </p>
-            ))}
-          </div>
-          <button
-            type="button"
-            className="hb__mini"
-            title="Dismiss"
-            onClick={() => void run("dismiss_notices")}
-          >
-            Dismiss
-          </button>
-        </div>
-      )}
-
       <Tabs
         items={tabs}
         value={tab}
@@ -421,6 +300,80 @@ function Shell() {
         label="Tools"
         className="hb__tabs"
         panelClassName="hb__tabpanel"
+        renderTabBar={(tabList) => (
+          <header className="hb__top" data-tauri-drag-region>
+            <span className="hb__brand-name" data-tauri-drag-region>
+              <img src={new URL("../../app-icon.svg", import.meta.url).href} alt="" width={18} height={18} />
+              Crossup
+            </span>
+            {tabList}
+
+            {activity?.running && (
+              <span className="hb__pill hb__pill--on hb__pill--live">
+                <span className="hb__pulse" aria-hidden="true" />
+                {runningClicker
+                  ? `clicking · ${activity.clicks.toLocaleString()}`
+                  : runningTyper
+                    ? "typing"
+                    : runningReplay
+                      ? "replaying"
+                      : activity.running}
+              </span>
+            )}
+
+            <span className="hb__drag" data-tauri-drag-region />
+            <ToolMenu
+              tools={tools}
+              onToggle={(tool, enabled) => void run("set_tool_enabled", { tool, enabled })}
+            />
+            <Button
+              variant="ghost"
+              size="custom"
+              type="button"
+              className="hb__icon"
+              aria-label={`Switch to ${nextAppearance.toLowerCase()} mode`}
+              title={`Switch to ${nextAppearance.toLowerCase()} mode`}
+              onClick={() => setAppearance(nextAppearance)}
+            >
+              {darkAppearance ? <Sun size={16} aria-hidden="true" /> : <Moon size={16} aria-hidden="true" />}
+            </Button>
+            <Button variant="ghost" size="custom"
+              type="button"
+              className="hb__icon"
+              aria-label="Open settings"
+              title="Settings"
+              onClick={() => setSettingsOpen(true)}
+            >
+              <Settings size={16} strokeWidth={1.6} aria-hidden="true" />
+            </Button>
+            <WindowControls />
+          </header>
+        )}
+        beforePanel={
+          <>
+            <UpdateBanner />
+
+            {notices.length > 0 && (
+              <div className="hb__notices" role="status">
+                <div className="hb__notices-list">
+                  {notices.map((message) => (
+                    <p className="hb__warn" key={message}>
+                      {message}
+                    </p>
+                  ))}
+                </div>
+                <Button variant="ghost" size="custom"
+                  type="button"
+                  className="hb__mini"
+                  title="Dismiss"
+                  onClick={() => void run("dismiss_notices")}
+                >
+                  Dismiss
+                </Button>
+              </div>
+            )}
+          </>
+        }
         renderPanel={(value) =>
           value === "remapper" ? (
             <RemapperTab
@@ -459,39 +412,9 @@ function Shell() {
 
       <UndoBar onUndo={undoNow} />
 
-      <footer className="hb__foot">
-        <span>{view.installed ? "Keyboard hook installed" : "Preview mode"}</span>
-        <span>·</span>
-        <span>
-          {offNames.length === 0 ? "every tool on" : `${offNames.join(", ")} off`}
-        </span>
-        {activity?.running && (
-          <>
-            <span>·</span>
-            <span>
-              {runningClicker
-                ? `${activity.achievedCps.toFixed(1)} of ${activity.requestedCps.toFixed(1)} CPS`
-                : runningTyper
-                  ? "typing the draft"
-                  : runningReplay
-                    ? `replaying "${activity.source}"`
-                    : `running "${activity.running}"`}
-            </span>
-          </>
-        )}
-        {runningMacro && activity?.lastMacro && (
-          <>
-            <span>·</span>
-            <span>{activity.lastMacro.stopReason}</span>
-          </>
-        )}
-        <span className="hb__spacer" />
-        <span>
-          hue {Math.round(palette.hue)}° · {palette.mode}
-        </span>
-      </footer>
-
       <SettingsDialog
+        appearance={appearance}
+        setAppearance={setAppearance}
         open={settingsOpen}
         onClose={() => setSettingsOpen(false)}
         view={view}
@@ -505,17 +428,11 @@ function Shell() {
         onChooseExe={() => {
           void call("choose_exe").catch((reason) => setError(String(reason)));
         }}
-        onAppearance={() => {
-          setSettingsOpen(false);
-          setAppearanceOpen(true);
-        }}
         onSocd={() => {
           setSettingsOpen(false);
           setSocdOpen(true);
         }}
       />
-
-      <AppearanceDialog open={appearanceOpen} onClose={() => setAppearanceOpen(false)} />
 
       <AddProfileDialog
         open={addProfileOpen}
@@ -579,6 +496,25 @@ function Shell() {
         onImport={(text) => run("import_socd", { text })}
         onImportJson={(text) => run("import_settings", { text })}
       />
+    </div>
+  );
+}
+
+
+function WindowControls() {
+  if (!isTauri()) return null;
+  const window = getCurrentWindow();
+  return (
+    <div className="hb__window-controls">
+      <Button type="button" variant="ghost" size="icon-sm" aria-label="Minimize" onClick={() => void window.minimize()}>
+        <Minus size={14} aria-hidden="true" />
+      </Button>
+      <Button type="button" variant="ghost" size="icon-sm" aria-label="Maximize or restore" onClick={() => void window.toggleMaximize()}>
+        <Square size={12} aria-hidden="true" />
+      </Button>
+      <Button type="button" variant="ghost" size="icon-sm" className="hb__window-close" aria-label="Close" onClick={() => void window.close()}>
+        <X size={16} aria-hidden="true" />
+      </Button>
     </div>
   );
 }

@@ -1,3 +1,4 @@
+import { Button } from "@/components/ui/button";
 import { useEffect, useState } from "react";
 import { ArrowUp } from "lucide-react";
 import { isTauri, updateInstall, updateState, type UpdateView } from "@/bridge";
@@ -18,6 +19,7 @@ export function UpdateBanner() {
   const [update, setUpdate] = useState<UpdateView | null>(null);
   /** The version somebody chose to skip until the next launch. */
   const [later, setLater] = useState<string | null>(null);
+  const [commandError, setCommandError] = useState<string | null>(null);
 
   useEffect(() => {
     if (!isTauri()) return;
@@ -55,34 +57,35 @@ export function UpdateBanner() {
       <div className="hb__update-text">
         <p className="hb__update-title">Crossup {update.version} is available</p>
         <p className="hb__update-note">
-          {working
+          {update.status === "downloading"
             ? `Downloading ${progress}…`
-            : (update.notes?.split("\n")[0] ??
-              "A newer build is ready to replace this one.")}
+            : update.status === "installing"
+              ? "Installing…"
+              : update.status === "restarting"
+                ? "Restarting Crossup…"
+                : (commandError ?? update.error ?? update.notes?.split("\n").find((line) => line.trim()) ??
+                  "A newer build is ready to install.")}
         </p>
       </div>
-      {working ? (
-        <span className="hb__update-state">
-          {update.status === "downloading" ? progress : "installing…"}
-        </span>
-      ) : (
+      {!working && (
         <>
-          <button
+          <Button variant="ghost" size="custom"
             type="button"
             className="hb__update-go"
             onClick={() => {
-              void updateInstall().catch(() => {});
+              setCommandError(null);
+              void updateInstall().catch((error) => setCommandError(String(error)));
             }}
           >
             Update now
-          </button>
-          <button
+          </Button>
+          <Button variant="ghost" size="custom"
             type="button"
             className="hb__update-later"
             onClick={() => setLater(update.version)}
           >
             Later
-          </button>
+          </Button>
         </>
       )}
     </div>

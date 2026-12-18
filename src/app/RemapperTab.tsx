@@ -1,4 +1,4 @@
-import { PressDepth } from "@/components/interior/press-depth";
+import { Button } from "@/components/ui/button";
 import type { MappingView, View } from "@/bridge";
 import { Switch } from "./Dialogs";
 import { MappingTable } from "./Mappings";
@@ -83,9 +83,9 @@ export function RemapperTab({
         )}
 
         <div className="hb__actions">
-          <PressDepth depth={3} tilt={5} onClick={() => onEdit(null)}>
+          <Button type="button" onClick={() => onEdit(null)}>
             Add mapping
-          </PressDepth>
+          </Button>
           <select
             className="hb__field"
             style={{ width: "auto", cursor: "pointer" }}
@@ -122,14 +122,12 @@ export function RemapperTab({
 
         <MappingTable
           mappings={profile.mappings}
-          onAdd={() => onEdit(null)}
           onDelete={(index, mapping) => {
             void run("remove_mapping", { profile: profile.id, index });
             pushUndo(`Removed the ${mapping.source_label} mapping`, () =>
               run("undo_delete"),
             );
           }}
-          onPreset={(preset) => run("apply_preset", { profile: profile.id, preset })}
         />
       </section>
     </div>

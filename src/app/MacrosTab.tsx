@@ -1,6 +1,6 @@
+import { Button } from "@/components/ui/button";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Modal } from "@/components/interior/modal";
-import { PressDepth } from "@/components/interior/press-depth";
 import { SegmentedControl } from "@/components/interior/segmented-control";
 import {
   BLOCK_LABELS,
@@ -575,9 +575,9 @@ export function MacrosTab({
         <div className="hb__rail-head">
           <span className="hb__rail-label">Macros</span>
           <span className="hb__spacer" />
-          <button type="button" className="hb__mini" onClick={() => setNewOpen(true)}>
+          <Button variant="ghost" size="custom" type="button" className="hb__mini" onClick={() => setNewOpen(true)}>
             New
-          </button>
+          </Button>
         </div>
         <div className="hb__nav">
           {view.macros.length === 0 && (
@@ -590,7 +590,7 @@ export function MacrosTab({
             // The whole row is the handle: there is no grip to aim at, a click
             // still opens the macro, and a drag is what moves it.
             return (
-              <button
+              <Button variant="ghost" size="custom"
                 key={entry.id}
                 type="button"
                 className={`hb__profile${moving === entry.id ? " hb__profile--moving" : ""}${
@@ -646,7 +646,7 @@ export function MacrosTab({
                 <span className="hb__profile-meta">
                   {live ? "running" : entry.hotkey || "-"}
                 </span>
-              </button>
+              </Button>
             );
           })}
           {/* The foot of the rail is a drop surface of its own, so a macro can
@@ -696,18 +696,14 @@ export function MacrosTab({
               </div>
               <span className="hb__spacer" />
               {runningMacro && activity?.running === draft.name ? (
-                <PressDepth
-                  depth={3}
-                  tilt={5}
-                  className="hb__press--flag"
+                <Button type="button"
+                  variant="destructive"
                   onClick={() => void call("stop_activity").catch(() => undefined)}
                 >
                   Stop
-                </PressDepth>
+                </Button>
               ) : (
-                <PressDepth
-                  depth={3}
-                  tilt={5}
+                <Button type="button"
                   disabled={!view.macros_enabled}
                   onClick={() => {
                     if (!view.macros_enabled) return;
@@ -717,7 +713,7 @@ export function MacrosTab({
                   }}
                 >
                   Run macro
-                </PressDepth>
+                </Button>
               )}
             </div>
 
@@ -767,7 +763,7 @@ export function MacrosTab({
             />
 
             <div className="hb__row-actions" style={{ marginTop: 14 }}>
-              <button
+              <Button variant="ghost" size="custom"
                 type="button"
                 className="hb__mini hb__mini--danger"
                 onClick={() => {
@@ -783,7 +779,7 @@ export function MacrosTab({
                 }}
               >
                 Delete macro
-              </button>
+              </Button>
             </div>
           </>
         ) : (
@@ -795,9 +791,9 @@ export function MacrosTab({
               anywhere.
             </p>
             <div className="hb__row-actions" style={{ justifyContent: "center", marginTop: 14 }}>
-              <PressDepth depth={3} tilt={5} onClick={newMacro}>
+              <Button type="button" onClick={newMacro}>
                 New macro
-              </PressDepth>
+              </Button>
             </div>
           </div>
         )}
@@ -833,13 +829,13 @@ function NewMacroDialog({
       maxWidth={420}
       footer={
         <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-          <button type="button" className="appearance__reset" onClick={onClose}>
+          <Button variant="outline" size="sm" type="button" onClick={onClose}>
             Cancel
-          </button>
+          </Button>
           <span className="hb__spacer" />
-          <PressDepth depth={3} tilt={5} onClick={onCreate}>
+          <Button type="button" onClick={onCreate}>
             Create
-          </PressDepth>
+          </Button>
         </div>
       }
     >
@@ -970,7 +966,7 @@ function BlockBuilder({
       <div className="pal">
         <div className="pal__tabs" role="tablist" aria-label="Block groups">
           {BLOCK_GROUPS.map((group, index) => (
-            <button
+            <Button variant="ghost" size="custom"
               key={group.title}
               type="button"
               role="tab"
@@ -979,12 +975,12 @@ function BlockBuilder({
               onClick={() => setPaletteGroup(index)}
             >
               {group.title}
-            </button>
+            </Button>
           ))}
         </div>
         <div className="pal__row">
           {shownGroup.kinds.map((kind) => (
-            <button
+            <Button variant="ghost" size="custom"
               key={kind}
               type="button"
               className="pal__item"
@@ -994,13 +990,13 @@ function BlockBuilder({
               onClick={() => append(fresh(kind))}
             >
               {BLOCK_LABELS[kind]}
-            </button>
+            </Button>
           ))}
           {/* A drag is the click block's mode, but it sits here as its own
               button: it is the block people reach for by name, and one drop
               puts it anywhere in the tree, including inside a Repeat. */}
           {shownGroup.title === "Input" && (
-            <button
+            <Button variant="ghost" size="custom"
               type="button"
               className="pal__item"
               draggable
@@ -1009,7 +1005,7 @@ function BlockBuilder({
               onClick={() => append(DRAG_TEMPLATE)}
             >
               Click and drag
-            </button>
+            </Button>
           )}
         </div>
         <span className="pal__hint">Drag a block into the macro, or click to add it at the end.</span>
@@ -1147,30 +1143,30 @@ function BlockNode({
             <span className="blk__title">{blockTitle(step)}</span>
             <span className="hb__spacer" />
             <div className="blk__buttons">
-              <button
+              <Button variant="ghost" size="custom"
                 type="button"
                 className="hb__delete"
                 aria-label="Move this block up"
                 onClick={() => onSwap(path, -1)}
               >
                 ↑
-              </button>
-              <button
+              </Button>
+              <Button variant="ghost" size="custom"
                 type="button"
                 className="hb__delete"
                 aria-label="Move this block down"
                 onClick={() => onSwap(path, 1)}
               >
                 ↓
-              </button>
-              <button
+              </Button>
+              <Button variant="ghost" size="custom"
                 type="button"
                 className="hb__delete"
                 aria-label={`Remove the ${blockTitle(step)} block`}
                 onClick={() => onRemove(path)}
               >
                 ×
-              </button>
+              </Button>
             </div>
           </div>
           <p className="blk__summary">{stepSummary(step, keys)}</p>
@@ -1472,12 +1468,12 @@ function PictureField({
             {image ? "the picture is missing, pick it again" : "No picture yet"}
           </span>
         )}
-        <button type="button" className="hb__mini" disabled={picking} onClick={onPick}>
+        <Button variant="ghost" size="custom" type="button" className="hb__mini" disabled={picking} onClick={onPick}>
           {picking ? "Waiting for the screen…" : src ? "Pick another…" : "Pick picture…"}
-        </button>
-        <button type="button" className="hb__mini" onClick={() => setOpen((was) => !was)}>
+        </Button>
+        <Button variant="ghost" size="custom" type="button" className="hb__mini" onClick={() => setOpen((was) => !was)}>
           {open ? "Hide saved" : "Use a saved one…"}
-        </button>
+        </Button>
       </span>
 
       {open && (
@@ -1491,7 +1487,7 @@ function PictureField({
           ) : (
             saved.map((entry) => (
               <div className="blk__shot-wrap" key={entry.id}>
-                <button
+                <Button variant="ghost" size="custom"
                   type="button"
                   className={`blk__shot${entry.id === image ? " blk__shot--on" : ""}`}
                   title={`${entry.width} × ${entry.height}, use this picture`}
@@ -1501,8 +1497,8 @@ function PictureField({
                   }}
                 >
                   <Shot id={entry.id} />
-                </button>
-                <button
+                </Button>
+                <Button variant="ghost" size="custom"
                   type="button"
                   className="blk__shot-drop"
                   aria-label="Remove this picture from the shelf"
@@ -1510,7 +1506,7 @@ function PictureField({
                   onClick={() => forget(entry.id)}
                 >
                   ×
-                </button>
+                </Button>
               </div>
             ))
           )}
@@ -1525,7 +1521,7 @@ function PictureField({
                 <li key={user.id}>
                   <span className="blk__uses-macro">{user.macroName}</span>
                   {user.blocks.map((hit) => (
-                    <button
+                    <Button variant="ghost" size="custom"
                       key={hit.path.join(".")}
                       type="button"
                       className="blk__uses-block"
@@ -1539,7 +1535,7 @@ function PictureField({
                       }
                     >
                       {hit.label}
-                    </button>
+                    </Button>
                   ))}
                 </li>
               ))}
@@ -1741,7 +1737,7 @@ function ProgramField({
         value={value}
         onChange={(event) => onChange(event.target.value)}
       />
-      <button
+      <Button variant="ghost" size="custom"
         type="button"
         className="hb__mini"
         disabled={choosing}
@@ -1752,7 +1748,7 @@ function ProgramField({
         }}
       >
         {choosing ? "Choosing…" : "Choose program…"}
-      </button>
+      </Button>
     </>
   );
 }
@@ -1939,14 +1935,14 @@ function BlockFields({
           )}
           {/* Absolute moves can be pointed at instead of measured. */}
           {!step.relative && (
-            <button
+            <Button variant="ghost" size="custom"
               type="button"
               className="hb__mini"
               disabled={picking}
               onClick={onPick}
             >
               {picking ? "Waiting for a spot…" : "Pick spot…"}
-            </button>
+            </Button>
           )}
           {!step.relative && (
             <>
@@ -2024,14 +2020,14 @@ function BlockFields({
                 />
               )}
               {!step.relative && (
-                <button
+                <Button variant="ghost" size="custom"
                   type="button"
                   className="hb__mini"
                   disabled={picking}
                   onClick={onPick}
                 >
                   {picking ? "Waiting for a spot…" : "Pick spot…"}
-                </button>
+                </Button>
               )}
               {!step.relative && (
                 <>
@@ -2277,7 +2273,7 @@ function BlockFields({
                   onReplace({ ...step, scans });
                 }}
               />
-              <button
+              <Button variant="ghost" size="custom"
                 type="button"
                 className="hb__mini"
                 onClick={() =>
@@ -2285,17 +2281,17 @@ function BlockFields({
                 }
               >
                 Remove
-              </button>
+              </Button>
             </div>
           ))}
           {step.scans.length < 4 && (
-            <button
+            <Button variant="ghost" size="custom"
               type="button"
               className="hb__mini"
               onClick={() => onReplace({ ...step, scans: [...step.scans, 0x1d] })}
             >
               Add a key
-            </button>
+            </Button>
           )}
           <NumberField
             label="Hold together"
@@ -2315,9 +2311,9 @@ function BlockFields({
             y={step.y}
             onChange={(x, y) => onReplace({ ...step, x, y })}
           />
-          <button type="button" className="hb__mini" disabled={picking} onClick={onPick}>
+          <Button variant="ghost" size="custom" type="button" className="hb__mini" disabled={picking} onClick={onPick}>
             {picking ? "Waiting for a spot…" : "Pick spot…"}
-          </button>
+          </Button>
           <SegmentedControl
             label="Scroll direction"
             options={[
@@ -2549,9 +2545,9 @@ function BlockFields({
             onChange={(event) => onReplace({ ...step, name: event.target.value })}
           />
           <span className="hb__field-label">name</span>
-          <button type="button" className="hb__mini" disabled={picking} onClick={onPick}>
+          <Button variant="ghost" size="custom" type="button" className="hb__mini" disabled={picking} onClick={onPick}>
             {picking ? "Waiting for an area…" : "Pick area…"}
-          </button>
+          </Button>
           <NumberField
             label="X"
             value={step.x}

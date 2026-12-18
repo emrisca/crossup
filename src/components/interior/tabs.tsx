@@ -1,13 +1,9 @@
 "use client";
+import { Button } from "@/components/ui/button";
 
-import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useId, useRef, useState } from "react";
 import type { KeyboardEvent, ReactNode } from "react";
 import { motion, useReducedMotion } from "motion/react";
-
-const INDICATOR = { type: "spring", stiffness: 620, damping: 42, mass: 0.35 } as const;
-
-const useIsoLayoutEffect =
-  typeof window === "undefined" ? useEffect : useLayoutEffect;
 
 const PANEL = { type: "spring", stiffness: 460, damping: 38, mass: 0.8 } as const;
 
@@ -170,6 +166,8 @@ export type TabsProps = {
   defaultValue?: string;
   onValueChange?: (value: string) => void;
   activation?: TabsActivation;
+  renderTabBar?: (tabList: ReactNode) => ReactNode;
+  beforePanel?: ReactNode;
   renderPanel?: (value: string) => ReactNode;
   label?: string;
   panelClassName?: string;
@@ -182,6 +180,8 @@ export function Tabs({
   defaultValue,
   onValueChange,
   activation = "automatic",
+  renderTabBar,
+  beforePanel,
   renderPanel,
   label = "Tabs",
   panelClassName = "",
@@ -190,121 +190,70 @@ export function Tabs({
   const tabs = useTabs({ items, value, defaultValue, onValueChange, activation });
   const reduced = useReducedMotion();
 
-  const rowRef = useRef<HTMLDivElement | null>(null);
-  const tabRefs = useRef<(HTMLButtonElement | null)[]>([]);
-  const [plateau, setPlateau] = useState({ x: 0, width: 0, ready: false });
-
-  const selectedIndex = items.findIndex((item) => item.value === tabs.value);
-
-  useIsoLayoutEffect(() => {
-    const node = tabRefs.current[selectedIndex];
-    if (!node) return;
-
-    const read = () => {
-      setPlateau((prev) =>
-        prev.x === node.offsetLeft &&
-        prev.width === node.offsetWidth &&
-        prev.ready
-          ? prev
-          : { x: node.offsetLeft, width: node.offsetWidth, ready: true },
-      );
-    };
-
-    read();
-    const row = rowRef.current;
-    if (!row) return;
-    const observer = new ResizeObserver(read);
-    observer.observe(row);
-    return () => observer.disconnect();
-  }, [selectedIndex, items]);
+  const tabList = (
+    <div
+      {...tabs.tabListProps}
+      aria-label={label}
+      className="relative flex w-full gap-1 border-b border-[var(--hairline)] bg-[var(--bezel)] p-1"
+    >
+      {items.map((item, index) => {
+        const selected = item.value === tabs.value;
+        return (
+          <Button variant="ghost" size="custom"
+            key={item.value}
+            {...tabs.getTabProps(item, index)}
+            className={`relative flex h-8 shrink-0 items-center justify-center rounded-[4px] px-3.5 text-[12.5px] outline-none transition-colors duration-150 after:pointer-events-none after:absolute after:inset-0 after:rounded-[4px] after:content-[''] focus-visible:after:shadow-[inset_0_0_0_1px_var(--accent)] ${
+              item.disabled
+                ? "cursor-default text-[var(--ink-3)] opacity-60"
+                : selected
+                  ? "bg-[var(--accent-soft)] text-[var(--ink)]"
+                  : "text-[var(--ink-3)] hover:bg-[var(--sub)] hover:text-[var(--ink-2)]"
+            }`}
+          >
+            <span className="relative flex items-center gap-[6px] leading-[1.4]">
+              {item.indicator ? (
+                <span aria-hidden className="grid place-items-center">
+                  {item.indicator}
+                </span>
+              ) : null}
+              <span className="grid place-items-center">
+                <span aria-hidden className="invisible col-start-1 row-start-1 font-medium">
+                  {item.label}
+                </span>
+                <span
+                  className={`col-start-1 row-start-1 ${selected ? "font-medium" : ""}`}
+                >
+                  {item.label}
+                </span>
+              </span>
+              {/* The state follows the name, so a reader hears "Remapper, on"
+                  rather than "on Remapper". */}
+              {item.indicatorLabel ? (
+                <span className="sr-only">, {item.indicatorLabel}</span>
+              ) : null}
+            </span>
+          </Button>
+        );
+      })}
+    </div>
+  );
 
   return (
     <div
-      className={`w-full overflow-hidden rounded-[12px] border border-[var(--hairline)] bg-[var(--panel)] shadow-[var(--shadow-lift)] ${className}`}
+      className={`w-full overflow-hidden rounded-md border border-[var(--hairline)] bg-[var(--panel)] shadow-[var(--shadow-lift)] ${className}`}
     >
-      <div
-        {...tabs.tabListProps}
-        ref={rowRef}
-        aria-label={label}
-        className="relative flex w-full gap-1 border-b border-[var(--hairline)] bg-[var(--bezel)] px-1 pt-1"
-      >
-        <motion.span
-          layout
-          aria-hidden
-          style={{
-            borderTopLeftRadius: 8,
-            borderTopRightRadius: 8,
-            borderBottomLeftRadius: 0,
-            borderBottomRightRadius: 0,
-            left: plateau.x,
-            width: plateau.width,
-            opacity: plateau.ready ? 1 : 0,
-          }}
-          className="absolute bottom-[-1px] top-1 bg-[var(--panel)]"
-          transition={reduced ? { duration: 0 } : INDICATOR}
-        >
-          <motion.span
-            layout
-            aria-hidden
-            style={{ borderTopLeftRadius: 8, borderTopRightRadius: 8 }}
-            transition={reduced ? { duration: 0 } : INDICATOR}
-            className="absolute inset-0 border border-b-0 border-[var(--hairline)]"
-          />
-        </motion.span>
-
-        {items.map((item, index) => {
-          const selected = item.value === tabs.value;
-          return (
-            <button
-              key={item.value}
-              {...tabs.getTabProps(item, index)}
-              ref={(node) => {
-                tabRefs.current[index] = node;
-              }}
-              className={`relative flex h-8 shrink-0 items-center justify-center rounded-t-[8px] px-3.5 text-[12.5px] outline-none transition-colors duration-150 after:pointer-events-none after:absolute after:inset-0 after:rounded-t-[8px] after:content-[''] focus-visible:after:shadow-[inset_0_0_0_1px_var(--accent)] ${
-                item.disabled
-                  ? "cursor-default text-[var(--ink-3)] opacity-60"
-                  : selected
-                    ? "text-[var(--ink)]"
-                    : "text-[var(--ink-3)] hover:bg-[var(--sub)] hover:text-[var(--ink-2)]"
-              }`}
-            >
-              <span className="relative flex items-center gap-[6px] leading-[1.4]">
-                {item.indicator ? (
-                  <span aria-hidden className="grid place-items-center">
-                    {item.indicator}
-                  </span>
-                ) : null}
-                <span className="grid place-items-center">
-                  <span aria-hidden className="invisible col-start-1 row-start-1 font-medium">
-                    {item.label}
-                  </span>
-                  <span
-                    className={`col-start-1 row-start-1 ${selected ? "font-medium" : ""}`}
-                  >
-                    {item.label}
-                  </span>
-                </span>
-                {/* The state follows the name, so a reader hears "Remapper, on"
-                    rather than "on Remapper". */}
-                {item.indicatorLabel ? (
-                  <span className="sr-only">, {item.indicatorLabel}</span>
-                ) : null}
-              </span>
-            </button>
-          );
-        })}
-      </div>
+      {renderTabBar ? renderTabBar(tabList) : tabList}
+      {beforePanel}
 
       {renderPanel ? (
         <motion.div
           key={tabs.value}
           custom={tabs.direction}
           {...tabs.getPanelProps(tabs.value)}
-          initial={reduced ? false : { opacity: 0, x: tabs.direction * 12 }}
-          animate={{ opacity: 1, x: 0 }}
+          initial={reduced ? false : { opacity: 0, y: 4 }}
+          animate={{ opacity: 1, y: 0 }}
           transition={reduced ? { duration: 0 } : PANEL}
-          className={`rounded-[11px] text-[13.5px] leading-relaxed text-[var(--ink-2)] outline-none focus-visible:shadow-[inset_0_0_0_1px_var(--accent)] ${panelClassName}`}
+          className={`rounded-md text-[13.5px] leading-relaxed text-[var(--ink-2)] outline-none focus-visible:shadow-[inset_0_0_0_1px_var(--accent)] ${panelClassName}`}
         >
           {renderPanel(tabs.value)}
         </motion.div>

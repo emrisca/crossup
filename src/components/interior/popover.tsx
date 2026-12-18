@@ -1,4 +1,5 @@
 "use client";
+import { Button } from "@/components/ui/button";
 
 import {
   useCallback,
@@ -308,7 +309,7 @@ export function Popover({
 
   return (
     <>
-      <button
+      <Button variant="ghost" size="custom"
         ref={anchorRef}
         type="button"
         aria-haspopup="dialog"
@@ -318,7 +319,7 @@ export function Popover({
         className={`inline-flex h-9 select-none items-center gap-2 rounded-[9px] border border-[var(--hairline)] bg-[var(--panel)] px-3 text-[13px] font-medium text-[var(--ink-2)] outline-none transition-[border-color,box-shadow] duration-150 hover:border-[var(--hairline-strong,var(--hairline))] focus-visible:border-[var(--accent)] focus-visible:shadow-[0_1px_2px_rgba(28,25,23,0.08),0_10px_20px_-14px_rgba(69,104,255,0.6)] dark:focus-visible:border-[var(--accent)] dark:focus-visible:shadow-[0_10px_20px_-14px_rgba(147,176,255,0.5)] ${triggerClassName}`}
       >
         {trigger}
-      </button>
+      </Button>
       <AnimatePresence>
         {open ? (
           <div
@@ -356,7 +357,7 @@ export function Popover({
                   ? { duration: 0 }
                   : { ...CROSSFADE, opacity: { duration: 0.14, ease: EASE } }
               }
-              className={`relative rounded-[11px] border border-[var(--hairline)] bg-[var(--panel)] p-3 shadow-[var(--shadow-float)] focus-visible:outline-none ${className}`}
+              className={`relative rounded-md border border-[var(--hairline)] bg-[var(--panel)] p-3 shadow-[var(--shadow-float)] focus-visible:outline-none ${className}`}
             >
               <span
                 ref={arrowRef}

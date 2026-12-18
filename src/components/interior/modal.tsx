@@ -1,4 +1,5 @@
 "use client";
+import { Button } from "@/components/ui/button";
 
 import {
   useCallback,
@@ -410,7 +411,7 @@ export function Modal({
             aria-describedby={description ? descriptionId : undefined}
             variants={variants.panel}
             style={{ maxWidth, maxHeight }}
-            className={`relative flex w-full flex-col overflow-hidden rounded-[14px] border border-[var(--hairline)] bg-[var(--panel)] text-[var(--ink-2)] shadow-[var(--shadow-float)] outline-none ${className}`}
+            className={`relative flex w-full flex-col overflow-hidden rounded-md border border-[var(--hairline)] bg-[var(--panel)] text-[var(--ink-2)] shadow-[var(--shadow-float)] outline-none ${className}`}
           >
             <div className="flex shrink-0 items-start gap-3 px-4 pb-3 pt-4">
               <div className="min-w-0 flex-1">
@@ -431,14 +432,14 @@ export function Modal({
               </div>
 
               {showClose ? (
-                <button
+                <Button variant="ghost" size="custom"
                   type="button"
                   onClick={onClose}
                   aria-label={closeLabel}
                   className="-mr-1 -mt-1 grid size-7 shrink-0 place-items-center rounded-[7px] text-[var(--ink-3)] outline-none transition-colors duration-150 hover:bg-[var(--sub)] hover:text-[var(--ink)] focus-visible:shadow-[inset_0_0_0_1px_var(--accent)]"
                 >
                   {CLOSE_ICON}
-                </button>
+                </Button>
               ) : null}
             </div>
 

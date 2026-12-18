@@ -1,3 +1,4 @@
+import { Button } from "@/components/ui/button";
 import { Plus } from "lucide-react";
 import type { ProfileView } from "@/bridge";
 
@@ -35,7 +36,7 @@ export function Sidebar({
         {profiles.map((profile) => {
           const live = liveProfile?.id === profile.id && hookEnabled;
           return (
-            <button
+            <Button variant="ghost" size="custom"
               key={profile.id}
               type="button"
               className="hb__profile"
@@ -57,16 +58,16 @@ export function Sidebar({
                     ? profile.mappings.length
                     : "-"}
               </span>
-            </button>
+            </Button>
           );
         })}
       </nav>
 
       <div className="hb__rail-foot">
-        <button type="button" className="hb__add" onClick={onAdd}>
+        <Button variant="ghost" size="custom" type="button" className="hb__add" onClick={onAdd}>
           <Plus size={12} strokeWidth={2} aria-hidden="true" />
           Add program
-        </button>
+        </Button>
       </div>
     </aside>
   );

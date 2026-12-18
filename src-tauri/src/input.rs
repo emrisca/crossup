@@ -152,13 +152,8 @@ fn key_input(scan: u16, up: bool, unicode: bool) -> INPUT {
     }
 }
 
-fn send(inputs: &[INPUT]) {
-    if inputs.is_empty() {
-        return;
-    }
-    unsafe {
-        SendInput(inputs, std::mem::size_of::<INPUT>() as i32);
-    }
+fn send(inputs: &[INPUT]) -> usize {
+    unsafe { SendInput(inputs, std::mem::size_of::<INPUT>() as i32) as usize }
 }
 
 /// Press or release one key by hardware scan code.
@@ -329,35 +324,35 @@ pub fn button(button: MouseButton, down: bool) {
     send(&[mouse_input(0, 0, 0, if down { down_flag } else { up_flag })]);
 }
 
-/// Many press/release pairs in one `SendInput` call.
-///
-/// This is how the high rates are reached: at 500 CPS one click is due every
-/// 2 ms, which is inside the noise of a single wake-up, so the engine hands the
-/// kernel a batch and lets it pace them.
-pub fn click_batch(button: MouseButton, count: usize) {
-    if count == 0 {
-        return;
-    }
-    let (down_flag, up_flag) = button.flags();
-    let mut inputs: Vec<INPUT> = Vec::with_capacity(count * 2);
-    for _ in 0..count {
-        inputs.push(mouse_input(0, 0, 0, down_flag));
-        inputs.push(mouse_input(0, 0, 0, up_flag));
-    }
-    send(&inputs);
+/// Send one paced mouse click without allocating on the hot path.
+pub fn click(button: MouseButton) -> bool {
+    let (down, up) = button.flags();
+    send_tap(&[mouse_input(0, 0, 0, down), mouse_input(0, 0, 0, up)])
 }
 
-/// One press/release pair for a keyboard key, batched the same way.
-pub fn key_batch(scan: u16, count: usize) {
-    if count == 0 {
-        return;
+pub fn key_tap(scan: u16, shift: bool) -> bool {
+    let down = key_input(scan, false, false);
+    let up = key_input(scan, true, false);
+    if shift && scan != 0x2A {
+        send_tap(&[key_input(0x2A, false, false), down, up, key_input(0x2A, true, false)])
+    } else {
+        send_tap(&[down, up])
     }
-    let mut inputs: Vec<INPUT> = Vec::with_capacity(count * 2);
-    for _ in 0..count {
-        inputs.push(key_input(scan, false, false));
-        inputs.push(key_input(scan, true, false));
+}
+
+// Windows reports how many ordered events it accepted. Recover a partially
+// injected press by sending only the remaining releases.
+fn send_tap(inputs: &[INPUT]) -> bool {
+    let sent = send(inputs);
+    if sent == inputs.len() {
+        return true;
     }
-    send(&inputs);
+
+    if sent > 0 {
+        let release_start = inputs.len() - sent.min(inputs.len() / 2);
+        send(&inputs[sent.max(release_start)..]);
+    }
+    false
 }
 
 /// Wheel scroll. Positive `amount` scrolls up, negative down; each unit is one

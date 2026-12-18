@@ -1,4 +1,5 @@
 "use client";
+import { Button } from "@/components/ui/button";
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
@@ -172,7 +173,7 @@ export function SegmentedControl({
           onPointerLeave={() => setHovered(-1)}
         >
           {options.map((option, i) => (
-            <button
+            <Button variant="ghost" size="custom"
               key={option.value}
               ref={(node) => {
                 buttons.current[i] = node;
@@ -188,7 +189,7 @@ export function SegmentedControl({
               className="cursor-default rounded-[6px] outline-none focus-visible:bg-[#4568FF]/[0.06] focus-visible:shadow-[inset_0_0_0_1px_#4568FF] dark:focus-visible:bg-[#93B0FF]/[0.08] dark:focus-visible:shadow-[inset_0_0_0_1px_#93B0FF]"
             >
               <span className="sr-only">{option.label}</span>
-            </button>
+            </Button>
           ))}
         </div>
       </div>

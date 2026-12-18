@@ -1,5 +1,5 @@
+import { Button } from "@/components/ui/button";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { PressDepth } from "@/components/interior/press-depth";
 import {
   call,
   type TyperPlan,
@@ -175,23 +175,20 @@ export function TyperTab({
 
         <div className="hb__actions">
           {running ? (
-            <PressDepth depth={3} tilt={5} className="hb__press--flag" onClick={stop}>
+            <Button type="button" variant="destructive" onClick={stop}>
               Stop
-            </PressDepth>
+            </Button>
           ) : (
-            <PressDepth
-              depth={3}
-              tilt={5}
+            <Button type="button"
               disabled={!view.typer_enabled || !draft.text.trim()}
               onClick={() => {
                 if (view.typer_enabled && draft.text.trim()) start();
               }}
             >
               Start typing
-            </PressDepth>
+            </Button>
           )}
           <HotkeyField
-            keyboardOnly
             label="Start shortcut"
 
             value={draft.hotkey}
@@ -225,22 +222,22 @@ export function TyperTab({
             <span className="hb__field-label">
               {plan
                 ? `${plan.words} ${plan.words === 1 ? "word" : "words"} · ${plan.chars} keystrokes`
-                : "nothing to type yet"}
+                : draft.text.trim() ? null : "No text entered"}
             </span>
             <span className="hb__spacer" />
             {!draft.text && (
-              <button type="button" className="hb__mini" onClick={() => update({ text: SAMPLE })}>
+              <Button variant="ghost" size="custom" type="button" className="hb__mini" onClick={() => update({ text: SAMPLE })}>
                 Use a sample
-              </button>
+              </Button>
             )}
-            <button
+            <Button variant="ghost" size="custom"
               type="button"
               className="hb__mini"
               disabled={running || !draft.text}
               onClick={() => update({ text: "" })}
             >
               Clear
-            </button>
+            </Button>
           </div>
         </Card>
 
@@ -448,7 +445,7 @@ export function TyperTab({
 
           {running && (
             <div className="hb__row-actions">
-              <button
+              <Button variant="ghost" size="custom"
                 type="button"
                 className="hb__mini"
                 onClick={() =>
@@ -458,15 +455,15 @@ export function TyperTab({
                 }
               >
                 {paused ? "Resume" : "Pause"}
-              </button>
-              <button type="button" className="hb__mini hb__mini--danger" onClick={stop}>
+              </Button>
+              <Button variant="ghost" size="custom" type="button" className="hb__mini hb__mini--danger" onClick={stop}>
                 Stop
-              </button>
+              </Button>
             </div>
           )}
         </Card>
 
-                <button
+                <Button variant="ghost" size="custom"
           type="button"
           className="hb__mini hb__mini--wide"
           onClick={() =>
@@ -485,7 +482,7 @@ export function TyperTab({
           }
         >
           Reset the typer to its defaults
-        </button>
+        </Button>
       </aside>
     </div>
   );

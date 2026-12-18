@@ -18,7 +18,7 @@ async function target() {
   for (let i = 0; i < 60; i += 1) {
     try {
       const list = await (await fetch(`http://127.0.0.1:${PORT}/json/list`)).json();
-      const page = list.find((t) => t.type === "page");
+      const page = list.find((t) => t.type === "page" && !/\/(badge|overlay)\.html(?:[?#]|$)/.test(t.url));
       if (page?.webSocketDebuggerUrl) return page.webSocketDebuggerUrl;
     } catch {
       // The webview is not up yet.
@@ -86,9 +86,12 @@ await wait(800);
 const pickMode = async (label) => {
   await evaluate(`(() => { const b = document.querySelector('button[aria-label="Open settings"]'); if (b) b.click(); })()`);
   await wait(450);
-  await evaluate(`(() => { const b = [...document.querySelectorAll('button')].find((x) => x.textContent.trim().startsWith('Appearance')); if (b) b.click(); })()`);
-  await wait(450);
-  await evaluate(`(() => { const r = [...document.querySelectorAll('[role=radio]')].find((x) => x.textContent.trim() === ${JSON.stringify(label)}); if (r) r.click(); })()`);
+  await evaluate(`(() => {
+    const select = document.querySelector('.hb__appearance-select');
+    if (!select) throw new Error('no appearance selector');
+    select.value = ${JSON.stringify(label)};
+    select.dispatchEvent(new Event('change', { bubbles: true }));
+  })()`);
   await wait(500);
   await evaluate(`(() => { const d = [...document.querySelectorAll('button')].find((b) => b.textContent.trim() === 'Done'); if (d) d.click(); })()`);
   await wait(350);
@@ -168,26 +171,7 @@ const cleaned = await evaluate(`(async () => {
 console.log("after cleanup:", cleaned);
 
 await openTab(0);
-await evaluate(`(() => {
-  const b = document.querySelector('button[aria-label="Open settings"]');
-  if (!b) throw new Error('no settings button');
-  b.click();
-})()`);
-await wait(500);
-await evaluate(`(() => {
-  const b = [...document.querySelectorAll('button')].find((x) => x.textContent.trim().startsWith('Appearance'));
-  if (!b) throw new Error('no appearance row');
-  b.click();
-})()`);
-await wait(500);
-await evaluate(`(() => {
-  const light = [...document.querySelectorAll('[role=radio]')].find((r) => r.textContent.trim() === 'Light');
-  if (!light) throw new Error('no light control');
-  light.click();
-})()`);
-await wait(800);
-await closeDialogs();
-await wait(600);
+await pickMode("Light");
 await shoot("packaged-light");
 
 await evaluate(`(() => {

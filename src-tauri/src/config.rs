@@ -260,33 +260,15 @@ impl Settings {
 impl Settings {
     /// Make every shortcut slot usable.
     ///
-    /// A settings file outlives the engine that wrote it. One carried `Mouse5`
-    /// as the typer's shortcut, which the engine refuses because a mouse button
-    /// cannot type, and the replayer's two were empty because the tab's save was
-    /// rejected before it reached the handler. Left alone, both read as a feature
-    /// that does nothing: the field shows a shortcut and the key never fires.
-    /// Every slot now comes up with a combination that works, and anything that
-    /// could never fire is replaced with a note saying what it was.
+    /// Fill missing defaults while preserving existing bindings.
     pub fn heal_shortcuts(&mut self) -> Vec<String> {
         let mut notes = Vec::new();
 
-        let typer_was = self.typer.hotkey.trim().to_string();
-        // Asked of the same parser the shortcut layer asks: a mouse button reads
-        // as a shortcut everywhere else in the app.
-        let typer_usable =
-            !typer_was.is_empty() && crate::mouse_hotkeys::parse(&typer_was).is_none();
-        if !typer_usable {
-            notes.push(if typer_was.is_empty() {
-                format!(
-                    "the typer had no shortcut, so it now uses {}",
-                    crate::typer::DEFAULT_HOTKEY
-                )
-            } else {
-                format!(
-                    "the typer shortcut “{typer_was}” could never fire, because a mouse button cannot start typing; it now uses {}",
-                    crate::typer::DEFAULT_HOTKEY
-                )
-            });
+        if self.typer.hotkey.trim().is_empty() {
+            notes.push(format!(
+                "the typer had no shortcut, so it now uses {}",
+                crate::typer::DEFAULT_HOTKEY
+            ));
             self.typer.hotkey = crate::typer::DEFAULT_HOTKEY.to_string();
         }
 
@@ -638,12 +620,12 @@ mod shortcut_healing {
     use super::*;
 
     #[test]
-    fn a_legacy_mouse_shortcut_on_the_typer_is_replaced() {
+    fn a_mouse_shortcut_on_the_typer_is_preserved() {
         let mut settings = Settings::default();
         settings.typer.hotkey = "Mouse5".to_string();
         let notes = settings.heal_shortcuts();
-        assert_eq!(settings.typer.hotkey, crate::typer::DEFAULT_HOTKEY);
-        assert!(notes.iter().any(|note| note.contains("Mouse5")), "{notes:?}");
+        assert_eq!(settings.typer.hotkey, "Mouse5");
+        assert!(notes.is_empty(), "{notes:?}");
     }
 
     #[test]

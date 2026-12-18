@@ -1,3 +1,4 @@
+import { Button } from "@/components/ui/button";
 import { useEffect, useState } from "react";
 import { Trash2 } from "lucide-react";
 import {
@@ -8,7 +9,6 @@ import {
   type MappingView,
   type Mode,
 } from "@/bridge";
-import { PressDepth } from "@/components/interior/press-depth";
 
 const MODE_DOT: Record<Mode, string> = {
   OPPOSITE: "hb__mode-dot",
@@ -20,35 +20,16 @@ const MODE_DOT: Record<Mode, string> = {
 export function MappingTable({
   mappings,
   onDelete,
-  onAdd,
-  onPreset,
 }: {
   mappings: MappingView[];
   onDelete: (index: number, mapping: MappingView) => void;
-  onAdd: () => void;
-  onPreset: (preset: "wasd" | "arrows") => void;
 }) {
   if (mappings.length === 0) {
     return (
       <>
         <div className="hb__empty mat-well">
           <p className="hb__empty-title">No mappings in this profile yet</p>
-          <p className="hb__empty-note">
-            Add a mapping by hand, or start from a preset: both directions of W A S D
-            (or the arrow keys) paired as<i> opposite</i>, which is what most games
-            want for movement.
-          </p>
-          <div className="hb__actions" style={{ justifyContent: "center" }}>
-            <PressDepth depth={3} tilt={5} onClick={() => onPreset("wasd")}>
-              WASD preset
-            </PressDepth>
-            <PressDepth depth={3} tilt={5} onClick={() => onPreset("arrows")}>
-              Arrow preset
-            </PressDepth>
-            <button type="button" className="appearance__reset" onClick={onAdd}>
-              or add one
-            </button>
-          </div>
+          <p className="hb__empty-note">Add a mapping or apply a preset to get started.</p>
         </div>
         <ModeLegend />
       </>
@@ -80,14 +61,14 @@ export function MappingTable({
               <span className={MODE_DOT[mapping.mode]} aria-hidden="true" />
               {MODE_LABELS[mapping.mode]}
             </span>
-            <button
+            <Button variant="ghost" size="custom"
               type="button"
               className="hb__delete"
               aria-label={`Remove ${mapping.source_label} mapping`}
               onClick={() => onDelete(index, mapping)}
             >
               <Trash2 size={12} strokeWidth={1.7} aria-hidden="true" />
-            </button>
+            </Button>
           </div>
         ))}
       </div>
@@ -177,7 +158,7 @@ export function KeyBinder({
   }, [listening, onChange, mouse]);
 
   return (
-    <button
+    <Button variant="ghost" size="custom"
       type="button"
       aria-label={label}
       className={`kbd${listening ? " kbd--listening" : ""}`}
@@ -196,6 +177,6 @@ export function KeyBinder({
         : scan === null
           ? "pick a key"
           : label}
-    </button>
+    </Button>
   );
 }

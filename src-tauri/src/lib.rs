@@ -245,9 +245,17 @@ fn settings_path(app: &AppHandle) -> Option<PathBuf> {
 }
 
 fn save(app: &AppHandle, shared: &Shared) {
-    if let Some(path) = settings_path(app) {
-        if let Ok(text) = serde_json::to_string_pretty(&shared.settings) {
-            let _ = std::fs::write(path, text);
+    let result = (|| -> Result<(), Box<dyn std::error::Error>> {
+        let path = settings_path(app).ok_or("could not open the settings folder")?;
+        let text = serde_json::to_vec_pretty(&shared.settings)?;
+        let pending = path.with_extension("json.tmp");
+        std::fs::write(&pending, text)?;
+        std::fs::rename(pending, path)?;
+        Ok(())
+    })();
+    if let Err(error) = result {
+        if let Some(runtime) = app.try_state::<RuntimeState>() {
+            runtime.alert(format!("Settings could not be saved: {error}"));
         }
     }
 }
@@ -1262,11 +1270,12 @@ pub(crate) fn reveal(app: &AppHandle) {
 
 /// Which parts of the window's shape are worth keeping.
 ///
-/// Everything but visibility: closing to the tray hides the window, and a saved
-/// "hidden" would make the next launch look like a launch that did nothing.
+/// Keep geometry and window mode. Visibility belongs to the tray behavior,
+/// and decorations belong to the app config. Older state files can contain
+/// `decorated: true`, which would bring back the Windows title bar.
 fn saved_shape() -> tauri_plugin_window_state::StateFlags {
-    tauri_plugin_window_state::StateFlags::all()
-        & !tauri_plugin_window_state::StateFlags::VISIBLE
+    use tauri_plugin_window_state::StateFlags;
+    StateFlags::SIZE | StateFlags::POSITION | StateFlags::MAXIMIZED | StateFlags::FULLSCREEN
 }
 
 /// Write the window's shape out now.
@@ -1356,12 +1365,6 @@ pub fn run() {
             let (settings, notes, healed) = load(app.handle());
             let shared: SharedState = Arc::new(Mutex::new(Shared::new(settings.clone())));
             app.manage(shared.clone());
-            // A shortcut that had to be replaced is written back at once: the
-            // file on disk should say what the engine just took.
-            if healed {
-                let guard = shared.lock().unwrap();
-                save(app.handle(), &guard);
-            }
             {
                 // A section that could not be read is worth saying out loud, so
                 // "it forgot my settings" comes with the reason it did.
@@ -1372,6 +1375,12 @@ pub fn run() {
             }
             let runtime: RuntimeState = Arc::new(Runtime::new());
             app.manage(runtime.clone());
+            // A shortcut that had to be replaced is written back at once: the
+            // file on disk should say what the engine just took.
+            if healed {
+                let guard = shared.lock().unwrap();
+                save(app.handle(), &guard);
+            }
             // The typer's counters live outside the runtime: a paused run is
             // still the runtime's run, but only the typer has a pause.
             app.manage(typer::Holder::new());

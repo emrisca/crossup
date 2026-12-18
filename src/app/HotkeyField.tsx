@@ -1,3 +1,4 @@
+import { Button } from "@/components/ui/button";
 /**
  * A shortcut you press instead of spelling.
  *
@@ -148,16 +149,11 @@ export function HotkeyField({
   note,
   value,
   onChange,
-  keyboardOnly = false,
 }: {
   label: string;
   note?: string;
   value: string;
   onChange: (value: string) => void;
-  /** For the shortcuts that can only be a key combination, such as the typer's:
-   * a mouse button is not refused with a message here, it is simply not
-   * recorded, so the field can never hold a shortcut the engine will reject. */
-  keyboardOnly?: boolean;
 }) {
   const [listening, setListening] = useState(false);
   const [held, setHeld] = useState<string[]>([]);
@@ -205,7 +201,6 @@ export function HotkeyField({
     const onMouseDown = (event: MouseEvent) => {
       event.preventDefault();
       event.stopPropagation();
-      if (keyboardOnly) return;
       const accelerator = acceleratorForMouse(event);
       if (!accelerator) return;
       onChange(accelerator);
@@ -223,7 +218,6 @@ export function HotkeyField({
     const onWheel = (event: WheelEvent) => {
       event.preventDefault();
       event.stopPropagation();
-      if (keyboardOnly) return;
       const accelerator = acceleratorForWheel(event);
       if (!accelerator) return;
       onChange(accelerator);
@@ -242,11 +236,9 @@ export function HotkeyField({
       window.removeEventListener("contextmenu", onContextMenu, true);
       window.removeEventListener("wheel", onWheel, { capture: true });
     };
-  }, [listening, onChange, keyboardOnly]);
+  }, [listening, onChange]);
 
-  const prompt = keyboardOnly
-    ? "press a key combination…"
-    : "press a key, a mouse button, or roll the wheel…";
+  const prompt = "press a key, a mouse button, or roll the wheel…";
   const shown = listening
     ? held.length > 0
       ? `${held.join(" + ")} + …`
@@ -256,7 +248,7 @@ export function HotkeyField({
   return (
     <span className="hb__inline-field">
       <span className="hb__field-label">{label}</span>
-      <button
+      <Button variant="ghost" size="custom"
         ref={button}
         type="button"
         className={`hb__field hb__hotkey${listening ? " hb__hotkey--live" : ""}${
@@ -265,16 +257,16 @@ export function HotkeyField({
         aria-label={label}
         aria-live="polite"
         title={note ?? "Press a key combination, a mouse button, or roll the wheel"}
-        onMouseDown={() => {
+        onClick={() => {
           setHeld([]);
           setListening(true);
         }}
         onContextMenu={(event) => event.preventDefault()}
       >
         {shown}
-      </button>
+      </Button>
       {value && !listening && (
-        <button
+        <Button variant="ghost" size="custom"
           type="button"
           className="hb__delete"
           aria-label={`Clear ${label}`}
@@ -282,7 +274,7 @@ export function HotkeyField({
           onClick={() => onChange("")}
         >
           ×
-        </button>
+        </Button>
       )}
     </span>
   );

@@ -1,8 +1,9 @@
+import { Button } from "@/components/ui/button";
+import { THEME_OPTIONS } from "@/theme/appearance";
 import { useEffect, useMemo, useState } from "react";
 import { ArrowDownUp, ChevronRight } from "lucide-react";
 import { CopyButton } from "@/components/interior/copy-button";
 import { Modal } from "@/components/interior/modal";
-import { PressDepth } from "@/components/interior/press-depth";
 import { SegmentedControl } from "@/components/interior/segmented-control";
 import {
   MODE_LABELS,
@@ -35,8 +36,9 @@ export function SettingsDialog({
   onPreferences,
   onAutostart,
   onChooseExe,
-  onAppearance,
   onSocd,
+  appearance,
+  setAppearance,
 }: {
   open: boolean;
   onClose: () => void;
@@ -45,8 +47,9 @@ export function SettingsDialog({
   /** `exe` empty means "the copy that is running". */
   onAutostart: (enabled: boolean, exe: string) => void;
   onChooseExe: () => void;
-  onAppearance: () => void;
   onSocd: () => void;
+  appearance: string;
+  setAppearance: (value: string) => void;
 }) {
   const autostart = view.autostart;
   // The entry can point somewhere else than the setting does: an older install,
@@ -59,28 +62,24 @@ export function SettingsDialog({
       open={open}
       onClose={onClose}
       title="Settings"
-      description="Everything here applies immediately."
       maxWidth={520}
       footer={
         <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-          <span className="hb__row-note" style={{ margin: 0 }}>
-            {view.installed ? "Keyboard hook installed" : "Preview: no hook in a browser"}
-          </span>
           <span className="hb__spacer" />
-          <PressDepth depth={3} tilt={5} onClick={onClose}>
+          <Button type="button" onClick={onClose}>
             Done
-          </PressDepth>
+          </Button>
         </div>
       }
     >
       <div style={{ display: "flex", flexDirection: "column", gap: 9 }}>
-        <button type="button" className="hb__row" onClick={onAppearance}>
-          <span style={{ display: "flex", flexDirection: "column", flex: 1 }}>
-            <span className="hb__row-name">Appearance</span>
-            <span className="hb__row-note">Hue, saturation, mode and presets</span>
-          </span>
-          <ChevronRight size={13} strokeWidth={1.7} aria-hidden="true" />
-        </button>
+        <label className="hb__row">
+          <span className="hb__row-name">Appearance</span>
+          <span className="hb__spacer" />
+          <select className="hb__field hb__appearance-select" value={appearance} onChange={(event) => setAppearance(event.target.value)}>
+            {THEME_OPTIONS.map((option) => <option key={option}>{option}</option>)}
+          </select>
+        </label>
 
         <div className="hb__row">
           <span style={{ display: "flex", flexDirection: "column", flex: 1 }}>
@@ -100,22 +99,6 @@ export function SettingsDialog({
 
         <div className="hb__row">
           <span style={{ display: "flex", flexDirection: "column", flex: 1 }}>
-            <span className="hb__row-name">Debug logging</span>
-            <span className="hb__row-note">
-              Writes key decisions and profile switches to the footer log
-            </span>
-          </span>
-          <Switch
-            checked={view.debug}
-            label="Debug logging"
-            onChange={(checked) =>
-              onPreferences({ close_to_tray: view.close_to_tray, debug: checked })
-            }
-          />
-        </div>
-
-        <div className="hb__row">
-          <span style={{ display: "flex", flexDirection: "column", flex: 1 }}>
             <span className="hb__row-name">Launch at sign in</span>
             <span className="hb__row-note">
               Starts with Windows, using the entry on Task Manager&rsquo;s Startup
@@ -129,70 +112,91 @@ export function SettingsDialog({
           />
         </div>
 
-        <div className="hb__row" style={{ alignItems: "flex-start" }}>
-          <span
-            style={{ display: "flex", flexDirection: "column", flex: 1, minWidth: 0, gap: 2 }}
-          >
-            <span className="hb__row-name">The copy it starts</span>
-            <span className="hb__path" title={autostart.exe}>
-              {autostart.exe || "unknown"}
-            </span>
-            {wrongTarget && (
-              <span className="hb__row-note hb__warn" style={{ margin: 0 }}>
-                Windows runs {autostart.entry} instead
+        <details className="hb__advanced">
+          <summary className="hb__row hb__row-name">Advanced</summary>
+          <div className="hb__advanced-content">
+            <div className="hb__row">
+              <span style={{ display: "flex", flexDirection: "column", flex: 1 }}>
+                <span className="hb__row-name">Debug logging</span>
+                <span className="hb__row-note">
+                  Records input decisions and profile switches for troubleshooting
+                </span>
               </span>
-            )}
-            {!wrongTarget && autostart.exe !== autostart.running && (
-              <span className="hb__row-note" style={{ margin: 0 }}>
-                This is not the copy that is running
-              </span>
-            )}
-          </span>
-          <span style={{ display: "flex", gap: 5 }}>
-            <button type="button" className="hb__mini" onClick={onChooseExe}>
-              Choose…
-            </button>
-            {autostart.exe !== autostart.running && (
-              <button
-                type="button"
-                className="hb__mini"
-                onClick={() => onAutostart(autostart.enabled, "")}
-              >
-                Use this copy
-              </button>
-            )}
-          </span>
-        </div>
+              <Switch
+                checked={view.debug}
+                label="Debug logging"
+                onChange={(checked) =>
+                  onPreferences({ close_to_tray: view.close_to_tray, debug: checked })
+                }
+              />
+            </div>
 
-        <button type="button" className="hb__row" onClick={onSocd}>
-          <span style={{ display: "flex", flexDirection: "column", flex: 1 }}>
-            <span className="hb__row-name">Backup and restore</span>
-            <span className="hb__row-note">
-              Copies every setting out as settings.json, or restores a copy
-            </span>
-          </span>
-          <ArrowDownUp size={13} strokeWidth={1.7} aria-hidden="true" />
-        </button>
+            <div className="hb__row" style={{ alignItems: "flex-start" }}>
+              <span
+                style={{ display: "flex", flexDirection: "column", flex: 1, minWidth: 0, gap: 2 }}
+              >
+                <span className="hb__row-name">The copy it starts</span>
+                <span className="hb__path" title={autostart.exe}>
+                  {autostart.exe || "unknown"}
+                </span>
+                {wrongTarget && (
+                  <span className="hb__row-note hb__warn" style={{ margin: 0 }}>
+                    Windows runs {autostart.entry} instead
+                  </span>
+                )}
+                {!wrongTarget && autostart.exe !== autostart.running && (
+                  <span className="hb__row-note" style={{ margin: 0 }}>
+                    This is not the copy that is running
+                  </span>
+                )}
+              </span>
+              <span style={{ display: "flex", gap: 5 }}>
+                <Button variant="ghost" size="custom" type="button" className="hb__mini" onClick={onChooseExe}>
+                  Choose…
+                </Button>
+                {autostart.exe !== autostart.running && (
+                  <Button variant="ghost" size="custom"
+                    type="button"
+                    className="hb__mini"
+                    onClick={() => onAutostart(autostart.enabled, "")}
+                  >
+                    Use this copy
+                  </Button>
+                )}
+              </span>
+            </div>
+
+            <Button variant="ghost" size="custom" type="button" className="hb__row" onClick={onSocd}>
+              <span style={{ display: "flex", flexDirection: "column", flex: 1 }}>
+                <span className="hb__row-name">Backup and restore</span>
+                <span className="hb__row-note">
+                  Copies every setting out as settings.json, or restores a copy
+                </span>
+              </span>
+              <ArrowDownUp size={13} strokeWidth={1.7} aria-hidden="true" />
+            </Button>
+
+            {view.debug && (
+              <div
+                className="mat-well"
+                style={{
+                  maxHeight: 132,
+                  overflowY: "auto",
+                  padding: "9px 11px",
+                  borderRadius: 10,
+                  fontFamily: "var(--font-mono), ui-monospace, monospace",
+                  fontSize: 10.5,
+                  lineHeight: 1.6,
+                  color: "var(--ink-3)",
+                }}
+              >
+                {view.log.length === 0 ? "Nothing logged yet." : view.log.slice(-40).join("\n")}
+              </div>
+            )}
+          </div>
+        </details>
 
         <Updates />
-
-        {view.debug && (
-          <div
-            className="mat-well"
-            style={{
-              maxHeight: 132,
-              overflowY: "auto",
-              padding: "9px 11px",
-              borderRadius: 10,
-              fontFamily: "var(--font-mono), ui-monospace, monospace",
-              fontSize: 10.5,
-              lineHeight: 1.6,
-              color: "var(--ink-3)",
-            }}
-          >
-            {view.log.length === 0 ? "Nothing logged yet." : view.log.slice(-40).join("\n")}
-          </div>
-        )}
       </div>
     </Modal>
   );
@@ -250,7 +254,7 @@ function Updates() {
         ? `Downloading ${megabytes(state.downloaded)}${state.total ? ` of ${megabytes(state.total)}` : ""}. Crossup restarts when it lands.`
         : "Installing. Crossup restarts into the new build."
       : offered
-        ? `Version ${state?.version} is available. Installing replaces this copy and restarts it.`
+        ? (state?.error ?? `Version ${state?.version} is available. Installing replaces this copy and restarts it.`)
         : state?.status === "error"
           ? (state.error ?? "The check did not finish.")
           : state?.status === "upToDate"
@@ -277,23 +281,23 @@ function Updates() {
       </span>
       <span style={{ display: "flex", gap: 5 }}>
         {offered || working ? (
-          <button
+          <Button variant="ghost" size="custom"
             type="button"
             className="hb__mini"
             disabled={working}
             onClick={() => void updateInstall().catch(() => undefined)}
           >
             {working ? "Installing…" : "Update now"}
-          </button>
+          </Button>
         ) : (
-          <button
+          <Button variant="ghost" size="custom"
             type="button"
             className="hb__mini"
             disabled={!native || checking}
             onClick={() => void check()}
           >
             {checking ? "Checking…" : "Check for updates"}
-          </button>
+          </Button>
         )}
       </span>
     </div>
@@ -315,7 +319,7 @@ export function Switch({
   disabled?: boolean;
 }) {
   return (
-    <button
+    <Button variant="ghost" size="custom"
       type="button"
       role="switch"
       aria-checked={checked}
@@ -379,9 +383,9 @@ export function AddProfileDialog({
             Enter works too
           </span>
           <span className="hb__spacer" />
-          <button type="button" className="appearance__reset" onClick={onClose}>
+          <Button variant="outline" size="sm" type="button" onClick={onClose}>
             Cancel
-          </button>
+          </Button>
         </div>
       }
     >
@@ -405,7 +409,7 @@ export function AddProfileDialog({
         {matches.map((name) => {
           const exists = taken.has(name.toLowerCase());
           return (
-            <button
+            <Button variant="ghost" size="custom"
               key={name}
               type="button"
               className="hb__process"
@@ -427,7 +431,7 @@ export function AddProfileDialog({
                   added
                 </span>
               )}
-            </button>
+            </Button>
           );
         })}
       </div>
@@ -472,14 +476,12 @@ export function MappingDialog({
       maxWidth={470}
       footer={
         <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-          <button type="button" className="appearance__reset" onClick={onClose}>
+          <Button variant="outline" size="sm" type="button" onClick={onClose}>
             Cancel
-          </button>
+          </Button>
           <span className="hb__spacer" />
           <span style={{ opacity: ready ? 1 : 0.5, pointerEvents: ready ? "auto" : "none" }}>
-            <PressDepth
-              depth={3}
-              tilt={5}
+            <Button type="button"
               disabled={!ready}
               onClick={() => {
                 if (!ready) return;
@@ -488,7 +490,7 @@ export function MappingDialog({
               }}
             >
               {initial ? "Save" : "Add mapping"}
-            </PressDepth>
+            </Button>
           </span>
         </div>
       }
@@ -615,12 +617,10 @@ export function SocdDialog({
         <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
           <CopyButton value={shown} label="Copy" copiedLabel="Copied" />
           <span className="hb__spacer" />
-          <button type="button" className="appearance__reset" onClick={onClose}>
+          <Button variant="outline" size="sm" type="button" onClick={onClose}>
             Cancel
-          </button>
-          <PressDepth
-            depth={3}
-            tilt={5}
+          </Button>
+          <Button type="button"
             onClick={() => {
               if (json) onImportJson(backup ?? "");
               else onImport(draft);
@@ -628,7 +628,7 @@ export function SocdDialog({
             }}
           >
             Import
-          </PressDepth>
+          </Button>
         </div>
       }
     >

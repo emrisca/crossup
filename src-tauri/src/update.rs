@@ -71,25 +71,21 @@ impl UpdateHolder {
         }
     }
 
-    /// Whether a download or an install is already past the point of no return.
-    fn busy(&self) -> bool {
-        let inner = self.inner.lock().unwrap();
-        matches!(
-            inner.status.as_str(),
-            "downloading" | "installing" | "restarting"
-        )
-    }
 }
 
 /// Mark a check as started. False means something was already running, and the
 /// caller answers with the state it has rather than starting a second request.
-fn begin(app: &AppHandle) -> bool {
+fn begin(app: &AppHandle, install: bool) -> bool {
     let holder = app.state::<UpdateHolder>();
-    if holder.busy() {
+    let mut inner = holder.inner.lock().unwrap();
+    if matches!(inner.status.as_str(), "checking" | "downloading" | "installing" | "restarting")
+        || (install && inner.status != "available")
+    {
         return false;
     }
-    let mut inner = holder.inner.lock().unwrap();
-    inner.status = "checking".into();
+    inner.status = if install { "downloading" } else { "checking" }.into();
+    inner.downloaded = 0;
+    inner.total = None;
     inner.error = None;
     true
 }
@@ -116,17 +112,17 @@ fn up_to_date(app: &AppHandle) {
     inner.error = None;
 }
 
-fn failed(app: &AppHandle, error: String) {
+fn failed(app: &AppHandle, error: String, install: bool) {
     let holder = app.state::<UpdateHolder>();
     let mut inner = holder.inner.lock().unwrap();
-    inner.status = "error".into();
+    inner.status = if install { "available" } else { "error" }.into();
     inner.error = Some(error);
 }
 
 /// Check the endpoint and record the answer. A network failure is state, not a
 /// rejected command, so the window can say why nothing was offered.
 pub async fn check(app: &AppHandle) -> UpdateView {
-    if !begin(app) {
+    if !begin(app, false) {
         return app.state::<UpdateHolder>().view(app);
     }
 
@@ -138,7 +134,7 @@ pub async fn check(app: &AppHandle) -> UpdateView {
     match result {
         Ok(Some(update)) => available(app, update),
         Ok(None) => up_to_date(app),
-        Err(error) => failed(app, error.to_string()),
+        Err(error) => failed(app, error.to_string(), false),
     }
 
     app.state::<UpdateHolder>().view(app)
@@ -150,7 +146,7 @@ pub async fn check(app: &AppHandle) -> UpdateView {
 /// reads as progress rather than a stalled click. Windows finishes inside the
 /// NSIS installer; the restart below is what brings the new build back.
 async fn install(app: &AppHandle) {
-    if !begin(app) {
+    if !begin(app, true) {
         return;
     }
 
@@ -162,12 +158,12 @@ async fn install(app: &AppHandle) {
                 return;
             }
             Err(error) => {
-                failed(app, error.to_string());
+                failed(app, error.to_string(), true);
                 return;
             }
         },
         Err(error) => {
-            failed(app, error.to_string());
+            failed(app, error.to_string(), true);
             return;
         }
     };
@@ -203,7 +199,7 @@ async fn install(app: &AppHandle) {
         .await;
 
     if let Err(error) = result {
-        failed(app, error.to_string());
+        failed(app, error.to_string(), true);
         return;
     }
 

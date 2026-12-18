@@ -1,3 +1,4 @@
+import { Button } from "@/components/ui/button";
 import { Undo2 } from "lucide-react";
 import { clearUndo, useUndoEntry } from "./undo";
 
@@ -14,18 +15,18 @@ export function UndoBar({ onUndo }: { onUndo: () => void }) {
   return (
     <div className="hb__undo" role="status" aria-live="polite">
       <span className="hb__undo-text">{entry.message}</span>
-      <button type="button" className="hb__undo-go" onClick={onUndo}>
+      <Button variant="ghost" size="custom" type="button" className="hb__undo-go" onClick={onUndo}>
         <Undo2 size={13} strokeWidth={1.7} aria-hidden="true" />
         Undo
-      </button>
-      <button
+      </Button>
+      <Button variant="ghost" size="custom"
         type="button"
         className="hb__delete"
         aria-label="Dismiss the undo"
         onClick={clearUndo}
       >
         ×
-      </button>
+      </Button>
     </div>
   );
 }

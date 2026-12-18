@@ -65,6 +65,7 @@ pub struct Runtime {
     progress: Arc<Progress>,
     stop: Mutex<Option<Arc<AtomicBool>>>,
     state: Mutex<RunState>,
+    held_clicker: Mutex<Option<(Option<mouse_hotkeys::Button>, Arc<AtomicBool>)>>,
 }
 
 /// The one runtime, shared by the commands and by the background threads.
@@ -82,6 +83,7 @@ impl Runtime {
             progress: Arc::new(Progress::default()),
             stop: Mutex::new(None),
             state: Mutex::new(RunState::default()),
+            held_clicker: Mutex::new(None),
         }
     }
 
@@ -184,6 +186,10 @@ impl Runtime {
 
 /// Start a clicker run on its own thread.
 pub fn start_clicker(runtime: &Arc<Runtime>, settings: ClickerSettings) -> Result<(), String> {
+    start_clicker_run(runtime, settings).map(|_| ())
+}
+
+fn start_clicker_run(runtime: &Arc<Runtime>, settings: ClickerSettings) -> Result<Arc<AtomicBool>, String> {
     clicker::validate(&settings)?;
     let stop = runtime.claim(CLICKER)?;
 
@@ -196,6 +202,7 @@ pub fn start_clicker(runtime: &Arc<Runtime>, settings: ClickerSettings) -> Resul
     }
     runtime.progress.begin();
 
+    let worker_stop = Arc::clone(&stop);
     let shared = Arc::clone(runtime);
     std::thread::Builder::new()
         .name("hitboxer-clicker".into())
@@ -204,7 +211,7 @@ pub fn start_clicker(runtime: &Arc<Runtime>, settings: ClickerSettings) -> Resul
             let progress = Arc::clone(&shared.progress);
             let outcome = clicker::with_timer(|raised| {
                 shared.state.lock().unwrap().timer_raised = raised;
-                clicker::run(&settings, &mut machine, Arc::clone(&stop), &progress)
+                clicker::run(&settings, &mut machine, worker_stop, &progress)
             });
             let mut state = shared.state.lock().unwrap();
             state.requested_cps = outcome.requested_cps;
@@ -217,7 +224,7 @@ pub fn start_clicker(runtime: &Arc<Runtime>, settings: ClickerSettings) -> Resul
             format!("could not start the clicker thread: {error}")
         })?;
 
-    Ok(())
+    Ok(stop)
 }
 
 /// Run a macro on its own thread.
@@ -303,7 +310,7 @@ pub fn register_shortcuts(runtime: &Arc<Runtime>, app: &AppHandle, settings: &Se
                 Ok(shortcut) => {
                     let runtime = Arc::clone(runtime);
                     let result = shortcuts.on_shortcut(shortcut, move |app, _, event| {
-                        clicker_shortcut(app, &runtime, hold, event.state == ShortcutState::Pressed)
+                        clicker_shortcut(app, &runtime, hold, event.state == ShortcutState::Pressed, None)
                     });
                     if let Err(error) = result {
                         errors.push(format!("the auto clicker shortcut “{accelerator}”: {error}"));
@@ -321,11 +328,12 @@ pub fn register_shortcuts(runtime: &Arc<Runtime>, app: &AppHandle, settings: &Se
     // quietly doing nothing.
     if settings.typer_enabled && !settings.typer.hotkey.trim().is_empty() {
         let accelerator = settings.typer.hotkey.clone();
-        if mouse_hotkeys::parse(&accelerator).is_some() {
-            errors.push(format!(
-                "the typer shortcut “{accelerator}” must be a key combination: a mouse button \
-                 cannot start typing"
-            ));
+        if let Some((button, mods)) = mouse_hotkeys::parse(&accelerator) {
+            mouse.push(mouse_hotkeys::Binding {
+                button,
+                mods,
+                action: mouse_hotkeys::Action::Typer,
+            });
         } else {
             match Shortcut::from_str(&accelerator) {
                 Ok(shortcut) => {
@@ -439,7 +447,13 @@ pub fn register_shortcuts(runtime: &Arc<Runtime>, app: &AppHandle, settings: &Se
 /// Shared by both paths so the two can never drift: a toggle that starts when
 /// the keyboard is used and stops when the mouse is used would be a bug nobody
 /// could reproduce.
-pub fn clicker_shortcut(app: &AppHandle, runtime: &Arc<Runtime>, hold: bool, down: bool) {
+pub fn clicker_shortcut(
+    app: &AppHandle,
+    runtime: &Arc<Runtime>,
+    hold: bool,
+    down: bool,
+    button: Option<mouse_hotkeys::Button>,
+) {
     match (hold, down) {
         (false, true) => {
             if runtime.running().as_deref() == Some(CLICKER) {
@@ -448,11 +462,23 @@ pub fn clicker_shortcut(app: &AppHandle, runtime: &Arc<Runtime>, hold: bool, dow
                 clicker_from_settings(app, runtime);
             }
         }
-        (true, true) => clicker_from_settings(app, runtime),
-        (true, false) => {
-            runtime.stop();
+        (true, true) => {
+            let mut held = runtime.held_clicker.lock().unwrap();
+            if let Some(stop) = clicker_from_settings(app, runtime) {
+                *held = Some((button, stop));
+            }
         }
+        (true, false) => release_clicker_shortcut(runtime, button),
         (false, false) => {}
+    }
+}
+
+pub fn release_clicker_shortcut(runtime: &Runtime, button: Option<mouse_hotkeys::Button>) {
+    let mut held = runtime.held_clicker.lock().unwrap();
+    if held.as_ref().is_some_and(|(source, _)| *source == button) {
+        if let Some((_, stop)) = held.take() {
+            stop.store(true, Ordering::Relaxed);
+        }
     }
 }
 
@@ -580,17 +606,24 @@ pub fn apply_tool(
 }
 
 /// Start the clicker from whatever the settings say now.
-fn clicker_from_settings(app: &AppHandle, runtime: &Arc<Runtime>) {
+fn clicker_from_settings(app: &AppHandle, runtime: &Arc<Runtime>) -> Option<Arc<AtomicBool>> {
     let settings = {
         let state = app.state::<SharedState>();
         let shared = state.lock().unwrap();
+        if !shared.settings.clicker_enabled {
+            return None;
+        }
         shared.settings.clicker.clone()
     };
-    if let Err(error) = start_clicker(runtime, settings) {
-        runtime.state.lock().unwrap().last = Some(Outcome {
-            stop_reason: error,
-            ..Outcome::default()
-        });
+    match start_clicker_run(runtime, settings) {
+        Ok(stop) => Some(stop),
+        Err(error) => {
+            runtime.state.lock().unwrap().last = Some(Outcome {
+                stop_reason: error,
+                ..Outcome::default()
+            });
+            None
+        }
     }
 }
 
@@ -604,4 +637,25 @@ fn current_macro(app: &AppHandle, id: &str) -> Option<Macro> {
         .iter()
         .find(|entry| entry.id == id)
         .cloned()
+}
+
+#[cfg(test)]
+mod hold_shortcut_tests {
+    use super::*;
+
+    #[test]
+    fn releasing_a_mouse_shortcut_only_stops_its_own_run() {
+        let runtime = Runtime::new();
+        let button = mouse_hotkeys::Button::Back;
+        let clicker = runtime.claim(CLICKER).unwrap();
+        *runtime.held_clicker.lock().unwrap() = Some((Some(button), Arc::clone(&clicker)));
+        release_clicker_shortcut(&runtime, Some(mouse_hotkeys::Button::Forward));
+        assert!(!clicker.load(Ordering::Relaxed));
+
+        runtime.release(0, 0.0);
+        let typer = runtime.claim(crate::typer::TYPER).unwrap();
+        release_clicker_shortcut(&runtime, Some(button));
+        assert!(clicker.load(Ordering::Relaxed));
+        assert!(!typer.load(Ordering::Relaxed));
+    }
 }

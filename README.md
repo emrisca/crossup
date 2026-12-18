@@ -108,7 +108,7 @@ src-tauri/src/keys.rs     scan-code table with labels and extended flags
 src-tauri/src/lib.rs      Tauri commands, tray, persistence, single instance
 src/app/                  the UI: five tabs, dialogs, the block builder
 src/picker/               the picker's own page and styles (transparent, no app chrome)
-src/theme/                UI-Colors palette engine (from the Interior skill)
+src/theme/                Appearance preference and system theme tracking
 src/components/interior/  the Interior.dev components, copied unchanged
 ```
 
@@ -446,8 +446,7 @@ The file is read back a section at a time. A file outlives the code that wrote
 it, and a field changing shape should cost that one section, not every profile
 and macro along with it, which is what a whole-file parse falling back to the
 defaults looks like from the outside. A section that could not be read is
-reported in the footer log when debug logging is on, rather than disappearing
-quietly.
+reported in the Settings log when debug logging is on.
 
 Settings also cover **launch at sign-in**. It writes the `Run` entry in `HKCU`,
 the same switch Task Manager's Startup tab shows. **Choose...** points it at a
@@ -498,5 +497,4 @@ AutoHotkey is by its [contributors](https://github.com/AutoHotkey/AutoHotkey)
 (GPL-2.0). Only the idea of a hotkey-triggered macro is borrowed, since none of
 its script code or interpreter is here.
 
-UI components are from [Interior.dev](https://github.com/ddoemonn/interior); the
-palette model is [UI-Colors](https://github.com/whosajid/UI-Colors).
+The interface uses components from [Interior.dev](https://github.com/ddoemonn/interior) and [shadcn/ui](https://ui.shadcn.com/).

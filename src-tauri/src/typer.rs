@@ -565,14 +565,30 @@ fn drive(
     // window the text was meant for as a change of window and stood the run down
     // before a single keystroke. Crossup itself is still the wrong window: typing
     // into this app is never what anybody meant.
-    let target = crate::hook::foreground_program();
-    if target.is_empty() || target.eq_ignore_ascii_case(&own_program()) {
+    use windows::Win32::System::Threading::GetCurrentProcessId;
+    use windows::Win32::UI::WindowsAndMessaging::{GetForegroundWindow, GetWindowThreadProcessId};
+
+    let target = unsafe { GetForegroundWindow() };
+    let mut owner = 0;
+    if target.is_invalid() {
         return "unfocused";
     }
+    unsafe { GetWindowThreadProcessId(target, Some(&mut owner)) };
+    if owner == 0 || owner == unsafe { GetCurrentProcessId() } {
+        return "unfocused";
+    }
+    let check = || {
+        if stop.load(Ordering::Relaxed) {
+            Err("stopped")
+        } else if unsafe { GetForegroundWindow() } != target {
+            Err("unfocused")
+        } else {
+            Ok(())
+        }
+    };
     progress.begin_typing();
 
     let mut roll = Roll::seeded();
-    let mut checked = Instant::now();
     // Each word gets its own pace, a shade either side of the asked one, so a
     // paragraph speeds up and eases off the way a person does. The share comes
     // from the tab: zero keeps a metronome, a quarter is loose.
@@ -597,8 +613,8 @@ fn drive(
                 return "stopped";
             }
         }
-        if !focused(&target, &mut checked) {
-            return "unfocused";
+        if let Err(reason) = check() {
+            return reason;
         }
         // A mistake left for later is typed and walked away from. Once the
         // sentences it waits for have ended, the run rewinds to it without
@@ -610,8 +626,8 @@ fn drive(
         // between the mistake and the caret.
         if let Some((at, left)) = deferred {
             if left == 0 || *character == '\n' {
-                if !fix_word(characters, at, index, char_ms, &mut roll, stop) {
-                    return "stopped";
+                if let Err(reason) = fix_word(characters, at, index, char_ms, &mut roll, stop, &check) {
+                    return reason;
                 }
                 deferred = None;
             }
@@ -625,6 +641,9 @@ fn drive(
         if character.is_alphanumeric() && roll.next() < typo {
             if defer && deferred.is_none() {
                 let wrong = wrong_for(*character, roll.next());
+                if let Err(reason) = check() {
+                    return reason;
+                }
                 input::text(&wrong.to_string());
                 // One to three sentence ends from here before the run returns.
                 deferred = Some((index, 1 + ((roll.next() * 3.0) as u32).min(2)));
@@ -633,6 +652,9 @@ fn drive(
                 let burst = typo_burst(characters, index, roll.next());
                 for step in 0..burst {
                     let wrong = wrong_for(characters[index + step], roll.next());
+                    if let Err(reason) = check() {
+                        return reason;
+                    }
                     input::text(&wrong.to_string());
                     if !wait(stop, char_ms * (0.85 + roll.next() * 0.45) * drift) {
                         return "stopped";
@@ -643,6 +665,9 @@ fn drive(
                     return "stopped";
                 }
                 for _ in 0..burst {
+                    if let Err(reason) = check() {
+                        return reason;
+                    }
                     tap(BACKSPACE);
                     if !wait(stop, char_ms * (0.6 + roll.next() * 0.8)) {
                         return "stopped";
@@ -655,6 +680,9 @@ fn drive(
             }
         }
         if !sent {
+            if let Err(reason) = check() {
+                return reason;
+            }
             match character {
                 '\n' => tap(ENTER),
                 '\t' => tap(TAB),
@@ -704,35 +732,11 @@ fn drive(
     // The draft ran out before the sentences that would have taken the run back
     // to its last mistake, so it goes back now rather than leaving the text wrong.
     if let Some((at, _)) = deferred {
-        if !fix_word(characters, at, characters.len(), char_ms, &mut roll, stop) {
-            return "stopped";
+        if let Err(reason) = fix_word(characters, at, characters.len(), char_ms, &mut roll, stop, &check) {
+            return reason;
         }
     }
     "done"
-}
-
-/// Whether the run should carry on typing.
-///
-/// The check costs a process lookup, so it happens a few times a second rather
-/// than before every keystroke. An unreadable foreground window counts as
-/// focused: an elevated window cannot be named, and stopping a legitimate run
-/// over that would be a bug with no explanation on screen.
-fn focused(target: &str, last: &mut Instant) -> bool {
-    if last.elapsed() < Duration::from_millis(200) {
-        return true;
-    }
-    *last = Instant::now();
-    let front = crate::hook::foreground_program();
-    front.is_empty() || front.eq_ignore_ascii_case(target)
-}
-
-/// The name of the program this module is part of, to tell "the window the text
-/// is meant for" from "the window the button was pressed in".
-fn own_program() -> String {
-    std::env::current_exe()
-        .ok()
-        .and_then(|path| path.file_name().map(|name| name.to_string_lossy().into_owned()))
-        .unwrap_or_default()
 }
 
 fn tap(scan: u16) {
@@ -795,30 +799,35 @@ fn fix_word(
     char_ms: f64,
     roll: &mut Roll,
     stop: &AtomicBool,
-) -> bool {
+    check: &impl Fn() -> Result<(), &'static str>,
+) -> Result<(), &'static str> {
     for _ in 0..(typed - at) {
+        check()?;
         tap(LEFT);
         if !wait(stop, 14.0 + roll.next() * 12.0) {
-            return false;
+            return Err("stopped");
         }
     }
     // The beat where the letter is read again.
     if !wait(stop, 220.0 + roll.next() * 200.0) {
-        return false;
+        return Err("stopped");
     }
     // Delete, not Backspace: the caret stops in front of the wrong letter, so
     // there is no off-by-one to get wrong.
+    check()?;
     tap(DELETE);
     if !wait(stop, char_ms * (0.6 + roll.next() * 0.4)) {
-        return false;
+        return Err("stopped");
     }
+    check()?;
     input::text(&characters[at].to_string());
     if !wait(stop, char_ms * (0.6 + roll.next() * 0.4)) {
-        return false;
+        return Err("stopped");
     }
     // Home again, to where the run left off.
+    check()?;
     input::chord(CONTROL, END);
-    wait(stop, 180.0 + roll.next() * 120.0)
+    wait(stop, 180.0 + roll.next() * 120.0).then_some(()).ok_or("stopped")
 }
 
 /// How many characters a mistype takes with it: usually one, sometimes two or

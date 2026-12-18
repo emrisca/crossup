@@ -469,10 +469,14 @@ pub fn capture_wheel(amount: i32, x: i32, y: i32) {
         let Some(draft) = state.draft.as_mut() else {
             return;
         };
-        if draft.ignore_buttons.iter().any(|ignored| ignored.starts_with("wheel")) {
+        if amount == 0 {
             return;
         }
-        if amount == 0 || draft.events.len() >= MAX_EVENTS {
+        let direction = if amount > 0 { "wheelup" } else { "wheeldown" };
+        if draft.ignore_buttons.iter().any(|ignored| ignored == direction) {
+            return;
+        }
+        if draft.events.len() >= MAX_EVENTS {
             draft.capped = true;
             return;
         }

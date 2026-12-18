@@ -1,5 +1,5 @@
+import { Button } from "@/components/ui/button";
 import { useEffect, useState } from "react";
-import { PressDepth } from "@/components/interior/press-depth";
 import { SegmentedControl } from "@/components/interior/segmented-control";
 import {
   call,
@@ -135,39 +135,35 @@ export function ReplayerTab({
 
         <div className="hb__actions">
           {recording ? (
-            <PressDepth depth={3} tilt={5} className="hb__press--flag" onClick={toggleRecord}>
+            <Button type="button" variant="destructive" onClick={toggleRecord}>
               Stop recording
-            </PressDepth>
+            </Button>
           ) : (
-            <PressDepth
-              depth={3}
-              tilt={5}
+            <Button type="button"
               disabled={!view.replay_enabled || busy || noRecordKey}
               onClick={() => {
                 if (view.replay_enabled && !busy && !noRecordKey) toggleRecord();
               }}
             >
               Record
-            </PressDepth>
+            </Button>
           )}
           {/* Enabled with nothing chosen: clicking it is the same request as
               pressing the chord, and it gets the same answer in the strip
               rather than a button that cannot explain itself. */}
           {playing ? (
-            <PressDepth depth={3} tilt={5} className="hb__press--flag" onClick={toggleReplay}>
+            <Button type="button" variant="destructive" onClick={toggleReplay}>
               Stop replay
-            </PressDepth>
+            </Button>
           ) : (
-            <PressDepth
-              depth={3}
-              tilt={5}
+            <Button type="button"
               disabled={!view.replay_enabled || busy}
               onClick={() => {
                 if (view.replay_enabled && !busy) toggleReplay();
               }}
             >
               Replay
-            </PressDepth>
+            </Button>
           )}
         </div>
 
@@ -270,10 +266,10 @@ export function ReplayerTab({
                   if (event.key === "Enter") save();
                 }}
               />
-              <button type="button" className="hb__mini" disabled={!name.trim()} onClick={save}>
+              <Button variant="ghost" size="custom" type="button" className="hb__mini" disabled={!name.trim()} onClick={save}>
                 Save
-              </button>
-              <button
+              </Button>
+              <Button variant="ghost" size="custom"
                 type="button"
                 className="hb__mini"
                 onClick={() => {
@@ -284,7 +280,7 @@ export function ReplayerTab({
                 }}
               >
                 Discard
-              </button>
+              </Button>
             </div>
           </Card>
         )}
@@ -306,7 +302,7 @@ export function ReplayerTab({
                 key={entry.id}
                 aria-current={entry.id === options.selected}
               >
-                <button
+                <Button variant="ghost" size="custom"
                   type="button"
                   className="hb__recording-pick"
                   onClick={() => run("select_recording", { id: entry.id })}
@@ -315,8 +311,8 @@ export function ReplayerTab({
                   <span className="hb__recording-meta">
                     {entry.events} actions · {seconds(entry.durationMs)}
                   </span>
-                </button>
-                <button
+                </Button>
+                <Button variant="ghost" size="custom"
                   type="button"
                   className="hb__delete"
                   aria-label={`Delete ${entry.name}`}
@@ -329,7 +325,7 @@ export function ReplayerTab({
                   }}
                 >
                   ×
-                </button>
+                </Button>
               </div>
             ))}
           </div>

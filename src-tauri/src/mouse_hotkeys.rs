@@ -140,6 +140,8 @@ impl Mods {
 pub enum Action {
     /// Start, stop, or toggle the auto clicker, depending on its activation mode.
     Clicker { hold: bool },
+    /// Start or stop the typer.
+    Typer,
     /// Run a macro. Held only on the way down, like the keyboard version.
     Macro { id: String, name: String },
     /// Begin or end a recording, whichever is not happening.
@@ -236,6 +238,15 @@ pub fn dispatch(message: u32, mouse_data: u32) {
         return;
     };
 
+    // A release must reach the run that started on this button, even if the
+    // modifiers, bindings, or cursor position changed while it was held.
+    if !down {
+        if let Some(runtime) = APP.get().and_then(|app| app.try_state::<crate::runtime::RuntimeState>()) {
+            crate::runtime::release_clicker_shortcut(runtime.inner(), Some(button));
+        }
+        return;
+    }
+
     // Matched before anything is measured, so the common case — a button nobody
     // bound — costs one lock and no work at all.
     let mods = Mods::held();
@@ -263,25 +274,19 @@ pub fn dispatch(message: u32, mouse_data: u32) {
     for action in firing {
         match action {
             Action::Clicker { hold } => {
-                crate::runtime::clicker_shortcut(&app, &runtime, hold, down);
+                crate::runtime::clicker_shortcut(&app, &runtime, hold, true, Some(button));
+            }
+            Action::Typer => {
+                crate::runtime::typer_shortcut(&app, &runtime);
             }
             Action::Macro { id, name } => {
-                // Only on the way down, so holding the button does not rerun it.
-                if down {
-                    crate::runtime::macro_shortcut(&app, &runtime, &id, &name);
-                }
+                crate::runtime::macro_shortcut(&app, &runtime, &id, &name);
             }
-            // A toggle, so only the press counts: the release would otherwise
-            // undo what the press just did.
             Action::Record => {
-                if down {
-                    crate::replay::record_shortcut(&app, &runtime);
-                }
+                crate::replay::record_shortcut(&app, &runtime);
             }
             Action::Replay => {
-                if down {
-                    crate::replay::replay_shortcut(&app, &runtime);
-                }
+                crate::replay::replay_shortcut(&app, &runtime);
             }
         }
     }
