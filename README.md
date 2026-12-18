@@ -5,6 +5,8 @@ the desktop at a time. Crossup is a rebuild of the tools behind
 [valignatev/hitboxer](https://github.com/valignatev/hitboxer), kept under its own
 name so it is never mistaken for the original.
 
+![Crossup Auto Clicker in dark mode](docs/crossup.png)
+
 | Tab | What it does | Where it comes from |
 | --- | --- | --- |
 | **Remapper** | Keyboard remapping and the four SOCD modes, per program | a reconstruction of [hitboxer](https://github.com/valignatev/hitboxer) v0.13 |
@@ -13,9 +15,9 @@ name so it is never mistaken for the original.
 | **Macros** | A shortcut that runs a sequence of input, built as a drag-and-drop block tree | the [AutoHotkey](https://www.autohotkey.com/) idea, with a builder in front of it instead of a script |
 | **Replayer** | Records mouse movement, clicks, wheel and keys, then replays them once or forever, each from a single toggle key | built here, on the app's own input hooks |
 
-The front end is React with the Interior.dev components. The Rust half owns the
-hooks, the input injection and every engine, and the tests run against fakes
-rather than against Windows.
+Crossup uses React and Tauri. The toolbar holds the tool tabs, Tools menu,
+light/dark toggle, and Settings. The Rust backend handles Windows input hooks,
+input simulation, and the five tool engines.
 
 ## Where each tool came from
 
