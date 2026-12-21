@@ -302,7 +302,7 @@ export function App() {
         renderTabBar={(tabList) => (
           <header className="hb__top" data-tauri-drag-region>
             <span className="hb__brand-name" data-tauri-drag-region>
-              <img src={new URL("../../app-icon.svg", import.meta.url).href} alt="" width={18} height={18} />
+              <img src={new URL("../../app-icon.png", import.meta.url).href} alt="" width={18} height={18} />
               Crossup
             </span>
             {tabList}
