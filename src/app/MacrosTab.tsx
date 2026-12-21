@@ -673,15 +673,12 @@ export function MacrosTab({
             </div>
           )}
         </div>
-        <div className="hb__rail-foot">
-          
-        </div>
       </aside>
 
       <section className="hb__page" ref={pageRef}>
         {draft ? (
           <>
-            <div className="hb__head" ref={headRef}>
+            <div className="hb__head hb__head--sticky" ref={headRef}>
               <div style={{ minWidth: 0, flex: 1 }}>
                 <input
                   className="hb__field hb__field--title"

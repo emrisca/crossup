@@ -1,5 +1,5 @@
 import { Button } from "@/components/ui/button";
-import { THEME_OPTIONS } from "@/theme/appearance";
+import { ART_THEMES, THEME_OPTIONS } from "@/theme/appearance";
 import { useEffect, useMemo, useState } from "react";
 import { ArrowDownUp, ChevronRight } from "lucide-react";
 import { CopyButton } from "@/components/interior/copy-button";
@@ -52,6 +52,7 @@ export function SettingsDialog({
   setAppearance: (value: string) => void;
 }) {
   const autostart = view.autostart;
+  const activeTheme = ART_THEMES.find(({ id }) => id === appearance);
   // The entry can point somewhere else than the setting does: an older install,
   // a copy that has since moved. Saying which one Windows will actually run is
   // the difference between a switch that looks right and one that is.
@@ -73,13 +74,49 @@ export function SettingsDialog({
       }
     >
       <div style={{ display: "flex", flexDirection: "column", gap: 9 }}>
-        <label className="hb__row">
-          <span className="hb__row-name">Appearance</span>
-          <span className="hb__spacer" />
-          <select className="hb__field hb__appearance-select" value={appearance} onChange={(event) => setAppearance(event.target.value)}>
-            {THEME_OPTIONS.map((option) => <option key={option}>{option}</option>)}
-          </select>
-        </label>
+        <details className="hb__themes">
+          <summary className="hb__row hb__row-name">
+            Themes <span className="hb__theme-current">{activeTheme?.name ?? appearance}</span>
+          </summary>
+          <div className="hb__theme-options">
+            <div className="hb__row">
+              <span className="hb__row-name" id="appearance-label">Appearance</span>
+              <span className="hb__spacer" />
+              <div className="hb__appearance-options" role="group" aria-labelledby="appearance-label">
+                {THEME_OPTIONS.map((option) => (
+                  <Button
+                    key={option}
+                    type="button"
+                    size="sm"
+                    variant={appearance === option ? "default" : "outline"}
+                    aria-pressed={appearance === option}
+                    onClick={() => setAppearance(option)}
+                  >
+                    {option}
+                  </Button>
+                ))}
+              </div>
+            </div>
+            <div className="hb__theme-grid" role="group" aria-label="Artwork themes">
+              {ART_THEMES.map((theme) => (
+                <Button
+                  key={theme.id}
+                  type="button"
+                  variant="ghost"
+                  size="custom"
+                  className="hb__theme-card"
+                  aria-pressed={appearance === theme.id}
+                  onClick={() => setAppearance(theme.id)}
+                >
+                  {theme.background
+                    ? <img src={theme.background} alt="" />
+                    : <div className="hb__theme-swatch" aria-hidden="true" />}
+                  <span>{theme.name}</span>
+                </Button>
+              ))}
+            </div>
+          </div>
+        </details>
 
         <div className="hb__row">
           <span style={{ display: "flex", flexDirection: "column", flex: 1 }}>

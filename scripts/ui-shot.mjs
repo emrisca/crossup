@@ -87,10 +87,13 @@ const pickMode = async (label) => {
   await evaluate(`(() => { const b = document.querySelector('button[aria-label="Open settings"]'); if (b) b.click(); })()`);
   await wait(450);
   await evaluate(`(() => {
-    const select = document.querySelector('.hb__appearance-select');
-    if (!select) throw new Error('no appearance selector');
-    select.value = ${JSON.stringify(label)};
-    select.dispatchEvent(new Event('change', { bubbles: true }));
+    const themes = document.querySelector('.hb__themes');
+    if (!themes) throw new Error('no themes section');
+    themes.open = true;
+    const button = [...themes.querySelectorAll('.hb__appearance-options button')]
+      .find((option) => option.textContent.trim() === ${JSON.stringify(label)});
+    if (!button) throw new Error('no appearance button');
+    button.click();
   })()`);
   await wait(500);
   await evaluate(`(() => { const d = [...document.querySelectorAll('button')].find((b) => b.textContent.trim() === 'Done'); if (d) d.click(); })()`);

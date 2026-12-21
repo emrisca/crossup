@@ -2,7 +2,7 @@ import { useAppearance } from "@/theme/appearance";
 import { Button } from "@/components/ui/button";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Minus, Moon, Settings, SlidersHorizontal, Square, Sun, X } from "lucide-react";
+import { Minus, Settings, SlidersHorizontal, Square, X } from "lucide-react";
 import { Popover } from "@/components/interior/popover";
 import { Tabs } from "@/components/interior/tabs";
 import {
@@ -123,8 +123,7 @@ function ToolMenu({
 }
 
 export function App() {
-  const [appearance, setAppearance, darkAppearance] = useAppearance();
-  const nextAppearance = darkAppearance ? "Light" : "Dark";
+  const [appearance, setAppearance] = useAppearance();
   const [view, setView] = useState<View | null>(null);
   const [activity, setActivity] = useState<Activity | null>(null);
   const [tab, setTab] = useState(readTab);
@@ -326,17 +325,6 @@ export function App() {
               tools={tools}
               onToggle={(tool, enabled) => void run("set_tool_enabled", { tool, enabled })}
             />
-            <Button
-              variant="ghost"
-              size="custom"
-              type="button"
-              className="hb__icon"
-              aria-label={`Switch to ${nextAppearance.toLowerCase()} mode`}
-              title={`Switch to ${nextAppearance.toLowerCase()} mode`}
-              onClick={() => setAppearance(nextAppearance)}
-            >
-              {darkAppearance ? <Sun size={16} aria-hidden="true" /> : <Moon size={16} aria-hidden="true" />}
-            </Button>
             <Button variant="ghost" size="custom"
               type="button"
               className="hb__icon"
