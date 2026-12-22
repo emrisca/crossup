@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <defs>
+    <radialGradient id="imo-glow" gradientUnits="userSpaceOnUse" cx="32" cy="32" r="17">
+      <stop offset="0" stop-color="#4b4f50"/>
+      <stop offset=".6" stop-color="#383a3a"/>
+      <stop offset="1" stop-color="#262525"/>
+    </radialGradient>
+    <linearGradient id="imo-metal" gradientUnits="userSpaceOnUse" x1="14" y1="6" x2="50" y2="58">
+      <stop offset="0" stop-color="#8f897c"/>
+      <stop offset=".5" stop-color="#6b6a66"/>
+      <stop offset="1" stop-color="#474745"/>
+    </linearGradient>
+  </defs>
+  <!-- housing -->
+  <circle cx="32" cy="32" r="31" fill="#0a0807"/>
+  <circle cx="32" cy="32" r="28.5" fill="#1c1a19"/>
+  <!-- segmented ring -->
+  <g fill="none" transform="rotate(-18 32 32)">
+    <circle cx="32" cy="32" r="24" stroke="#0a0807" stroke-width="9" pathLength="80" stroke-dasharray="8.2 1.8"/>
+    <circle cx="32" cy="32" r="24.3" stroke="url(#imo-metal)" stroke-width="6.4" pathLength="80" stroke-dasharray="7 3" stroke-dashoffset="-.6"/>
+    <circle cx="32" cy="32" r="22" stroke="#0a0807" stroke-opacity=".45" stroke-width="1" pathLength="80" stroke-dasharray="4 6" stroke-dashoffset="-2.1"/>
+  </g>
+  <!-- core -->
+  <circle cx="32" cy="32" r="18" fill="#0a0807"/>
+  <circle cx="32" cy="32" r="16" fill="url(#imo-glow)"/>
+  <circle cx="32" cy="32" r="10.5" fill="none" stroke="#0a0807" stroke-opacity=".55" stroke-width="1.4"/>
+  <circle cx="32" cy="32" r="7" fill="#5a5e5e"/>
+</svg>

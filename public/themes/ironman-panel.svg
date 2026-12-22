@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="160" height="160" viewBox="0 0 160 160">
+  <defs>
+    <g id="imt-rivet">
+      <circle r="2.400" fill="#000" fill-opacity=".4"/>
+      <circle r="1.500" fill="#fbf1d8" fill-opacity=".1"/>
+      <path d="M-1.500 0A1.500 1.500 0 0 1 0-1.500" fill="none" stroke="#fbf1d8" stroke-opacity=".22" stroke-width=".7"/>
+    </g>
+    <!-- Seams leave the tile at x=120 (top/bottom) and y=40, y=120 (left/right), so they join when repeated. -->
+    <path id="imt-seams" d="M-2 40H48L60 52V108L72 120H162M-2 120H72M48 40H162M120-2V40M120 120V162"/>
+  </defs>
+  <g fill="none" stroke-width="1">
+    <use href="#imt-seams" stroke="#000" stroke-opacity=".38"/>
+    <use href="#imt-seams" y="1" x="1" stroke="#fbf1d8" stroke-opacity=".07"/>
+  </g>
+  <!-- machined slots -->
+  <path d="M84 104H108M84 109H102" stroke="#000" stroke-opacity=".32" stroke-width="2" stroke-linecap="round"/>
+  <path d="M84 105.500H108M84 110.500H102" stroke="#ffc857" stroke-opacity=".07" stroke-width=".7"/>
+  <!-- faint scratches -->
+  <path d="M16 78L38 70M20 80L31 76M92 66L112 58M30 148L52 141M134 20L148 14" stroke="#fbf1d8" stroke-opacity=".045" stroke-width=".7"/>
+  <use href="#imt-rivet" x="9" y="49"/>
+  <use href="#imt-rivet" x="9" y="111"/>
+  <use href="#imt-rivet" x="151" y="49"/>
+  <use href="#imt-rivet" x="151" y="111"/>
+  <use href="#imt-rivet" x="111" y="31"/>
+  <use href="#imt-rivet" x="129" y="31"/>
+  <use href="#imt-rivet" x="111" y="129"/>
+  <use href="#imt-rivet" x="129" y="129"/>
+</svg>

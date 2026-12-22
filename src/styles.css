@@ -504,3 +504,516 @@ body {
 [data-theme="pip-boy-terminal"] [data-slot="button"][data-variant="default"]:hover {
   background: #38542e;
 }
+
+/* Miku, after the Skull theme of the same name: a blue maze, sky-blue frames and hard blue shadows. */
+[data-theme="miku"] {
+  --bezel: #0f0e0e; --panel: #0f0e0e; --well: #17171d; --sub: #192344;
+  --hairline: #2a3566; --hairline-strong: #4a63b8; --edge: #68b3ff;
+  --ink: #f2f3f4; --ink-2: #d8dcea; --ink-3: #a5adc8;
+  --accent: #68b3ff; --accent-soft: #1b2a63; --art-scrim: transparent;
+  --font-display: var(--font-mono);
+  --shadow-float: 7px 7px #1f44c6;
+}
+
+
+[data-theme="miku"] .hb__top { border-bottom: 2px solid #68b3ff; }
+[data-theme="miku"] .hb__top [role="tablist"] { background: transparent; }
+[data-theme="miku"] .hb__top [role="tab"][aria-selected="true"] {
+  background: linear-gradient(90deg, #1f44c6 50%, #68b3ff);
+  border-radius: 0;
+  color: #f2f3f4;
+}
+[data-theme="miku"] .hb__top [role="tab"][aria-selected="true"]::before { display: none; }
+
+[data-theme="miku"] :is(.hb__page, .hb__rail, .hb__aside, .hb__side .hb__card, .hb__card--lead, [role="dialog"]) {
+  border: 3px solid #68b3ff;
+  border-radius: 0;
+  box-shadow: 7px 7px #1f44c6;
+}
+
+
+[data-theme="miku"] :is(.hb__side .hb__card-title, .hb__rail-label) {
+  padding: 3px 6px;
+  color: #f2f3f4;
+  background: linear-gradient(90deg, #1f44c6 50%, #68b3ff);
+}
+
+[data-theme="miku"] [data-slot="button"][data-variant="default"] {
+  border: 2px solid #68b3ff;
+  border-radius: 15px;
+  background: #f2f3f4;
+  color: #1f44c6;
+  font-weight: 700;
+  box-shadow: 4px 4px #1f44c6;
+}
+[data-theme="miku"] [data-slot="button"][data-variant="default"]:hover { background: #fff; }
+
+/* The character is part of the background: every control paints above it. It sits on the
+   backdrop only, anchored bottom right of the window; it shows through the see-through tool panel. "lighten" drops the
+   image's own near-black backdrop. */
+[data-theme="miku"] {
+  --miku-art: url("/themes/miku-character.png") right 22px bottom 14px / auto min(62vh, 480px) no-repeat;
+}
+
+/* Painted on the tab container, which holds still while each panel animates in. */
+[data-theme="miku"].art-theme .hb__tabs {
+  background: var(--miku-art), var(--theme-wallpaper) center top / cover no-repeat;
+  background-blend-mode: lighten, normal;
+}
+[data-theme="miku"].art-theme .hb__tabpanel { background: transparent; }
+[data-theme="miku"] .hb__top { background: var(--bezel); }
+
+[data-theme="miku"].art-theme .hb__page {
+  background: linear-gradient(#0f0e0eb3 80%, #192344b3 90%, #1f44c6b3);
+}
+
+/* The side cards are slightly see-through, so the character shows behind them too. */
+[data-theme="miku"] .hb__side .hb__card { background: #0f0e0ecc; }
+
+/* The macro editor has its own solid boxes. Sticky ones stay denser, since blocks scroll under them. */
+[data-theme="miku"] :is(.hb__builder, .blk) { background: #0f0e0e66; }
+[data-theme="miku"] :is(.hb__head--sticky, .pal) { background: #0f0e0ee6; }
+
+/* Iron Man: hot-rod red, gold and weathered cream, with hard black poster edges. */
+[data-theme="ironman"] {
+  --bezel: #0a0807; --panel: #140d0c; --well: #241514; --sub: #2e1816;
+  --hairline: #4d2a22; --hairline-strong: #8a4a34; --edge: #e8b04b;
+  --ink: #fbf1d8; --ink-2: #ead9b8; --ink-3: #bfa98a;
+  --accent: #ffc857; --accent-soft: #4a1512; --art-scrim: transparent;
+  --font-display: "Arial Black", "Segoe UI Black", var(--font-sans);
+  --shadow-float: 6px 6px 0 #000;
+}
+
+/* The poster keeps its own proportions; the figure sits towards the right. */
+[data-theme="ironman"].art-theme .hb__tabs {
+  background:
+    linear-gradient(90deg, #0a0807c7 0 40%, #0a080700 66%),
+    var(--theme-wallpaper) 72% top / cover no-repeat;
+}
+[data-theme="ironman"].art-theme .hb__tabpanel { background: transparent; }
+[data-theme="ironman"] .hb__top { background: var(--bezel); }
+
+[data-theme="ironman"] .hb__top { border-bottom: 3px solid #d11a1a; }
+[data-theme="ironman"] .hb__top [role="tablist"] { background: transparent; }
+[data-theme="ironman"] .hb__top [role="tab"][aria-selected="true"] { background: #c4141c; color: #fff3d6; border-radius: 0; }
+[data-theme="ironman"] .hb__top [role="tab"][aria-selected="true"]::before { display: none; }
+
+[data-theme="ironman"] :is(.hb__page, .hb__rail, .hb__aside, .hb__side .hb__card, .hb__card--lead, [role="dialog"]) {
+  border: 2px solid #c4141c;
+  border-radius: 2px;
+  box-shadow: 6px 6px 0 #000;
+}
+
+/* See-through enough to show the poster, dense enough to read over its bright lettering. */
+[data-theme="ironman"].art-theme .hb__page { background: #0f0a09c7; }
+[data-theme="ironman"] :is(.hb__side .hb__card, .hb__rail, .hb__aside) { background: #140d0ce0; }
+[data-theme="ironman"] :is(.hb__builder, .blk) { background: #140d0c66; }
+[data-theme="ironman"] :is(.hb__head--sticky, .pal) { background: #140d0c99; }
+
+[data-theme="ironman"] :is(.hb__title, .hb__card-title, .hb__rail-label) { color: #ffc857; }
+
+[data-theme="ironman"] [data-slot="button"][data-variant="default"] {
+  border: 2px solid #000;
+  border-radius: 2px;
+  background: linear-gradient(#ffd97a, #e8a52f);
+  color: #2a0b08;
+  font-weight: 700;
+  box-shadow: 4px 4px 0 #8f0f14;
+}
+[data-theme="ironman"] [data-slot="button"][data-variant="default"]:hover { filter: brightness(1.08); }
+
+/* ── Iron Man components: reactor cores for status and switches, armor plate for headings. ── */
+[data-theme="ironman"] .hb__tab-mark,
+[data-theme="ironman"] .hb__gear-dot {
+  width: 13px; height: 13px; border-radius: 50%;
+  background: url("/themes/ironman-core.svg") center / contain no-repeat;
+  box-shadow: none;
+}
+[data-theme="ironman"] .hb__tab-mark--off,
+[data-theme="ironman"] .hb__gear-dot--off { background-image: url("/themes/ironman-core-off.svg"); }
+
+/* The knob of every switch is a core that lights when the switch is on. */
+[data-theme="ironman"] .hb__switch {
+  background: #1b100e;
+  box-shadow: inset 0 0 0 1px #8a4a34;
+}
+[data-theme="ironman"] :is(.hb__switch[aria-checked="true"], .hb__tool-row[aria-checked="true"] .hb__switch) {
+  background: linear-gradient(#d91f26, #8f0f14);
+  box-shadow: inset 0 0 0 1px #ffc857;
+}
+[data-theme="ironman"] .hb__switch::after {
+  background: url("/themes/ironman-core-off.svg") center / contain no-repeat;
+}
+[data-theme="ironman"] :is(.hb__switch[aria-checked="true"], .hb__tool-row[aria-checked="true"] .hb__switch)::after {
+  background: url("/themes/ironman-core.svg") center / contain no-repeat;
+}
+
+[data-theme="ironman"] :is(.hb__side .hb__card-title, .hb__rail-label) {
+  padding: 5px 30px 5px 9px;
+  color: #fbf1d8;
+  text-shadow: 1px 1px 0 #000;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  background: url("/themes/ironman-plate.svg") center / 100% 100% no-repeat;
+}
+[data-theme="ironman"] .hb__title { text-transform: uppercase; font-style: italic; letter-spacing: 0.01em; }
+
+[data-theme="ironman"].art-theme .hb__page {
+  background:
+    url("/themes/ironman-panel.svg"),
+    linear-gradient(90deg, #0f0a09d9 0 45%, #0f0a0966 75%);
+}
+
+/* Cut corners, as on machined plate. */
+[data-theme="ironman"] .hb__top [role="tab"][aria-selected="true"],
+[data-theme="ironman"] [data-slot="button"][data-variant="outline"] {
+  clip-path: polygon(8px 0, 100% 0, 100% calc(100% - 8px), calc(100% - 8px) 100%, 0 100%, 0 8px);
+}
+[data-theme="ironman"] .hb__top [role="tab"][aria-selected="true"] { box-shadow: inset 0 -3px 0 #ffc857; }
+
+[data-theme="ironman"] :is(.hb__field, [role="radiogroup"]) {
+  border-radius: 2px;
+  background: #120a09;
+  box-shadow: inset 0 0 0 1px #8a4a34, inset 3px 0 0 #c4141c;
+}
+[data-theme="ironman"] [role="radiogroup"] * { border-radius: 1px; }
+
+[data-theme="ironman"] .hb__profile[aria-current="true"] {
+  background: linear-gradient(90deg, #5c1015, #2e1210);
+  box-shadow: inset 3px 0 0 #ffc857;
+  border-radius: 0;
+}
+
+/* Sliders: a power conduit with a reactor core for the handle. */
+[data-theme="ironman"] input[type="range"] { appearance: none; height: 18px; background: none; }
+[data-theme="ironman"] input[type="range"]::-webkit-slider-runnable-track {
+  height: 6px;
+  border: 1px solid #000;
+  background: linear-gradient(90deg, #8f0f14, #e8a52f);
+}
+[data-theme="ironman"] input[type="range"]::-webkit-slider-thumb {
+  appearance: none;
+  width: 18px; height: 18px; margin-top: -7px;
+  background: url("/themes/ironman-core.svg") center / contain no-repeat;
+}
+::selection:where([data-theme="ironman"] *) { background: #c4141c; color: #fff3d6; }
+[data-theme="ironman"] ::-webkit-scrollbar-thumb { background: #c4141c; }
+
+/* Halo: thin holographic blue over the ring. */
+[data-theme="halo"] {
+  --bezel: #090d10; --panel: #0e151a; --well: #13202a; --sub: #172733;
+  --hairline: #24485f; --hairline-strong: #3d7ea6; --edge: #6fd3ff;
+  --ink: #e8f8ff; --ink-2: #bfe3f5; --ink-3: #83adc4;
+  --accent: #7fdcff; --accent-soft: #123a52; --art-scrim: transparent;
+  --font-sans: "Bahnschrift", "Segoe UI", sans-serif;
+  --shadow-float: 0 0 18px #2a9fd666;
+}
+
+/* Anchored bottom right so the HALO 3 lettering is never cropped away. */
+[data-theme="halo"].art-theme .hb__tabs {
+  background: var(--theme-wallpaper) right bottom / cover no-repeat;
+}
+[data-theme="halo"].art-theme .hb__tabpanel { background: transparent; }
+[data-theme="halo"] .hb__top { background: var(--bezel); border-bottom: 1px solid #6fd3ff; box-shadow: 0 0 10px #2a9fd699; }
+[data-theme="halo"] .hb__top [role="tablist"] { background: transparent; }
+[data-theme="halo"] .hb__top [role="tab"][aria-selected="true"] {
+  background: linear-gradient(#1d5575, #10303f);
+  color: #e8f8ff;
+  border-radius: 0;
+  clip-path: polygon(9px 0, 100% 0, calc(100% - 9px) 100%, 0 100%);
+  box-shadow: inset 0 -2px 0 #a8f0ff;
+}
+[data-theme="halo"] .hb__top [role="tab"][aria-selected="true"]::before { display: none; }
+
+[data-theme="halo"] :is(.hb__page, .hb__rail, .hb__aside, .hb__side .hb__card, .hb__card--lead, [role="dialog"]) {
+  border: 1px solid #4fa9d8;
+  border-radius: 3px 14px 3px 14px;
+  box-shadow: inset 0 0 18px #2a9fd633, 0 0 8px #2a9fd655;
+}
+/* See-through, so the ring and the lettering stay visible behind the tools. */
+[data-theme="halo"].art-theme .hb__page { background: url("/themes/halo-hex.svg"), #0c101359; }
+[data-theme="halo"] :is(.hb__side .hb__card, .hb__rail, .hb__aside) { background: #0c101399; }
+[data-theme="halo"] :is(.hb__builder, .blk) { background: #0c101366; }
+[data-theme="halo"] :is(.hb__head--sticky, .pal) { background: #0c101399; }
+[data-theme="halo"] :is(.hb__row-name, .hb__row-note, .hb__title, .hb__field-label) { text-shadow: 0 1px 3px #000, 0 0 2px #000; }
+
+[data-theme="halo"] :is(.hb__title, .hb__card-title, .hb__rail-label) { color: #a8f0ff; text-transform: uppercase; letter-spacing: 0.14em; }
+[data-theme="halo"] :is(.hb__side .hb__card-title, .hb__rail-label) {
+  padding: 5px 14px;
+  background: url("/themes/halo-bar.svg") center / 100% 100% no-repeat;
+}
+
+[data-theme="halo"] :is(.hb__tab-mark, .hb__gear-dot) {
+  width: 13px; height: 13px; border-radius: 50%;
+  background: url("/themes/halo-ring.svg") center / contain no-repeat;
+  box-shadow: none;
+}
+[data-theme="halo"] :is(.hb__tab-mark--off, .hb__gear-dot--off) { background-image: url("/themes/halo-ring-off.svg"); }
+[data-theme="halo"] .hb__switch { background: #0b1a24; box-shadow: inset 0 0 0 1px #3d7ea6; }
+[data-theme="halo"] :is(.hb__switch[aria-checked="true"], .hb__tool-row[aria-checked="true"] .hb__switch) {
+  background: #1d6f99; box-shadow: inset 0 0 0 1px #a8f0ff, 0 0 8px #6fd3ff99;
+}
+[data-theme="halo"] .hb__switch::after { background: url("/themes/halo-ring-off.svg") center / contain no-repeat; }
+[data-theme="halo"] :is(.hb__switch[aria-checked="true"], .hb__tool-row[aria-checked="true"] .hb__switch)::after {
+  background: url("/themes/halo-ring.svg") center / contain no-repeat;
+}
+
+[data-theme="halo"] [data-slot="button"][data-variant="default"],
+[data-theme="halo"] [data-slot="button"][data-variant="outline"] {
+  border: 1px solid #6fd3ff;
+  border-radius: 0;
+  clip-path: polygon(8px 0, 100% 0, 100% calc(100% - 8px), calc(100% - 8px) 100%, 0 100%, 0 8px);
+  text-transform: uppercase;
+  letter-spacing: 0.07em;
+}
+[data-theme="halo"] [data-slot="button"][data-variant="default"] { background: linear-gradient(#a8f0ff, #58bfee); color: #04141f; font-weight: 700; }
+
+[data-theme="halo"] :is(.hb__field, [role="radiogroup"]) { border-radius: 2px; background: #0a141bd9; box-shadow: inset 0 0 0 1px #3d7ea6; }
+[data-theme="halo"] [role="radiogroup"] * { border-radius: 1px; }
+[data-theme="halo"] .hb__profile[aria-current="true"] { background: linear-gradient(90deg, #1d6f99aa, transparent); box-shadow: inset 2px 0 0 #a8f0ff; border-radius: 0; }
+
+[data-theme="halo"] input[type="range"] { appearance: none; height: 18px; background: none; }
+[data-theme="halo"] input[type="range"]::-webkit-slider-runnable-track { height: 4px; background: linear-gradient(90deg, #24587a, #a8f0ff); box-shadow: 0 0 6px #6fd3ff88; }
+[data-theme="halo"] input[type="range"]::-webkit-slider-thumb { appearance: none; width: 18px; height: 18px; margin-top: -7px; background: url("/themes/halo-ring.svg") center / contain no-repeat; }
+[data-theme="halo"] ::-webkit-scrollbar-thumb { background: #3d7ea6; }
+
+/* The lettering again in the header, cropped from the wallpaper, where no panel can cover it. */
+[data-theme="halo"] .hb__top { position: relative; }
+[data-theme="halo"] .hb__top::after {
+  content: "";
+  position: absolute; top: 50%; right: 150px;
+  width: 132px; height: 17px; transform: translateY(-50%);
+  background: url("/themes/halo.webp") -281px -183px / 437px auto no-repeat;
+  mix-blend-mode: screen;
+  pointer-events: none;
+}
+@media (max-width: 860px) { [data-theme="halo"] .hb__top::after { display: none; } }
+
+/* ── Shared finish for the artwork themes: the small pieces each one would otherwise leave stock. ── */
+[data-theme="miku"] { --moss: #39c5bb; --piece-radius: 0; --piece-line: #68b3ff; }
+[data-theme="ironman"] { --moss: #ffc857; --piece-radius: 2px; --piece-line: #c4141c; }
+[data-theme="halo"] { --moss: #7fdcff; --piece-radius: 0; --piece-line: #4fa9d8; }
+
+:is([data-theme="miku"], [data-theme="ironman"], [data-theme="halo"], [data-theme="neuvillette"], [data-theme="castlevania"], [data-theme="gojo"]) :is(.hb__pill, .hb__mini, .hb__add, .pal__tab, .pal__item, .hb__code, .hb__recording, .blk, .hb__builder, .pal, .hb__head--sticky, .hb__undo, .hb__meter, textarea, select) {
+  border-radius: var(--piece-radius);
+}
+:is([data-theme="miku"], [data-theme="ironman"], [data-theme="halo"], [data-theme="neuvillette"], [data-theme="castlevania"], [data-theme="gojo"]) :is(.hb__pill, .hb__mini, .pal__item, textarea, select) {
+  border: 1px solid var(--piece-line);
+  background-color: var(--well);
+  color: var(--ink);
+}
+:is([data-theme="miku"], [data-theme="ironman"], [data-theme="halo"], [data-theme="neuvillette"], [data-theme="castlevania"], [data-theme="gojo"]) .hb__add { border: 1px dashed var(--piece-line); }
+:is([data-theme="miku"], [data-theme="ironman"], [data-theme="halo"], [data-theme="neuvillette"], [data-theme="castlevania"], [data-theme="gojo"]) :is(.hb__mini, .pal__item, .hb__add, .pal__tab):hover { background-color: var(--accent-soft); color: var(--ink); }
+:is([data-theme="miku"], [data-theme="ironman"], [data-theme="halo"], [data-theme="neuvillette"], [data-theme="castlevania"], [data-theme="gojo"]) .hb__mini--danger { color: var(--flag); }
+:is([data-theme="miku"], [data-theme="ironman"], [data-theme="halo"], [data-theme="neuvillette"], [data-theme="castlevania"], [data-theme="gojo"]) .pal__tab--on { background: var(--accent-soft); color: var(--ink); box-shadow: inset 0 -2px 0 var(--accent); }
+:is([data-theme="miku"], [data-theme="ironman"], [data-theme="halo"], [data-theme="neuvillette"], [data-theme="castlevania"], [data-theme="gojo"]) .blk { border-left: 3px solid var(--piece-line); box-shadow: none; }
+:is([data-theme="miku"], [data-theme="ironman"], [data-theme="halo"], [data-theme="neuvillette"], [data-theme="castlevania"], [data-theme="gojo"]) .blk__title { color: var(--accent); }
+
+:is([data-theme="miku"], [data-theme="ironman"], [data-theme="halo"], [data-theme="neuvillette"], [data-theme="castlevania"], [data-theme="gojo"]) .hb__check input {
+  appearance: none;
+  width: 14px; height: 14px;
+  border: 1px solid var(--piece-line);
+  border-radius: var(--piece-radius);
+  background: var(--well);
+}
+:is([data-theme="miku"], [data-theme="ironman"], [data-theme="halo"], [data-theme="neuvillette"], [data-theme="castlevania"], [data-theme="gojo"]) .hb__check input:checked { background: var(--accent); box-shadow: inset 0 0 0 3px var(--well); }
+
+/* The list heading spans the rail, so its plate is a bar and not a tag. */
+:is([data-theme="miku"], [data-theme="ironman"], [data-theme="halo"], [data-theme="neuvillette"], [data-theme="castlevania"], [data-theme="gojo"]) .hb__rail-head .hb__rail-label { flex: 999 1 auto; margin-right: 8px; }
+
+[data-theme="miku"] .hb__switch[aria-checked="true"] { background: linear-gradient(90deg, #1f44c6, #68b3ff); }
+[data-theme="miku"] input[type="range"] { appearance: none; height: 18px; background: none; }
+[data-theme="miku"] input[type="range"]::-webkit-slider-runnable-track { height: 6px; background: linear-gradient(90deg, #1f44c6, #68b3ff); }
+[data-theme="miku"] input[type="range"]::-webkit-slider-thumb {
+  appearance: none;
+  width: 10px; height: 18px; margin-top: -6px;
+  border: 2px solid #1f44c6;
+  background: #f2f3f4;
+}
+
+/* Neuvillette: moonlit water, royal blue and antique gold. */
+[data-theme="neuvillette"] {
+  --bezel: #081027; --panel: #0d1a3a; --well: #11224a; --sub: #162a58;
+  --hairline: #2d4a86; --hairline-strong: #5a7cc0; --edge: #d9b872;
+  --ink: #f0f7ff; --ink-2: #cfe2fb; --ink-3: #9dbbe6;
+  --accent: #6fe0f2; --accent-soft: #17386e; --art-scrim: transparent;
+  --font-display: "Palatino Linotype", "Book Antiqua", Georgia, serif;
+  --moss: #6fe0f2; --piece-radius: 8px; --piece-line: #4d70b4;
+  --shadow-float: 0 8px 26px #02071899;
+}
+
+[data-theme="neuvillette"].art-theme .hb__tabs { background: var(--theme-wallpaper) 70% top / cover no-repeat; }
+[data-theme="neuvillette"].art-theme .hb__tabpanel { background: transparent; }
+[data-theme="neuvillette"] .hb__top { background: var(--bezel); border-bottom: 1px solid #d9b872; }
+[data-theme="neuvillette"] .hb__top [role="tablist"] { background: transparent; }
+[data-theme="neuvillette"] .hb__top [role="tab"][aria-selected="true"] {
+  background: linear-gradient(#2a63cf, #163a85);
+  color: #fff;
+  border-radius: 14px 3px;
+  box-shadow: inset 0 0 0 1px #d9b872;
+}
+[data-theme="neuvillette"] .hb__top [role="tab"][aria-selected="true"]::before { display: none; }
+
+[data-theme="neuvillette"] :is(.hb__page, .hb__rail, .hb__aside, .hb__side .hb__card, .hb__card--lead, [role="dialog"]) {
+  border: 1px solid #d9b872;
+  border-radius: 16px 4px;
+  box-shadow: inset 0 0 0 3px #0a143080, inset 0 0 0 4px #d9b87240, var(--shadow-float);
+}
+/* See-through, so the artwork reads behind the tools. */
+[data-theme="neuvillette"].art-theme .hb__page { background: url("/themes/neuvillette-ripple.svg"), linear-gradient(90deg, #0a1430c7 0 35%, #0a143073 70%); }
+[data-theme="neuvillette"] :is(.hb__side .hb__card, .hb__rail, .hb__aside) { background: #0a1430b8; }
+[data-theme="neuvillette"] [role="dialog"] { background: #0d1a3af2; }
+[data-theme="neuvillette"] :is(.hb__builder, .blk) { background: #0a143059; }
+[data-theme="neuvillette"] :is(.hb__head--sticky, .pal) { background: #0a143099; }
+[data-theme="neuvillette"] :is(.hb__row-name, .hb__row-note, .hb__title, .hb__sub, .hb__field-label) { text-shadow: 0 1px 3px #020718; }
+
+[data-theme="neuvillette"] :is(.hb__title, .hb__card-title) { color: #f3e3b8; letter-spacing: 0.03em; }
+[data-theme="neuvillette"] :is(.hb__side .hb__card-title, .hb__rail-label) {
+  padding: 5px 14px;
+  color: #f0f7ff;
+  font-family: var(--font-display);
+  background: url("/themes/neuvillette-bar.svg") center / 100% 100% no-repeat;
+}
+
+[data-theme="neuvillette"] :is(.hb__tab-mark, .hb__gear-dot) {
+  width: 13px; height: 13px; border-radius: 50%;
+  background: url("/themes/neuvillette-drop.svg") center / contain no-repeat;
+  box-shadow: none;
+}
+[data-theme="neuvillette"] :is(.hb__tab-mark--off, .hb__gear-dot--off) { background-image: url("/themes/neuvillette-drop-off.svg"); }
+[data-theme="neuvillette"] .hb__switch { background: #0c1838; box-shadow: inset 0 0 0 1px #5a7cc0; }
+[data-theme="neuvillette"] :is(.hb__switch[aria-checked="true"], .hb__tool-row[aria-checked="true"] .hb__switch) {
+  background: linear-gradient(90deg, #1d4fb8, #35d0e8); box-shadow: inset 0 0 0 1px #d9b872;
+}
+[data-theme="neuvillette"] .hb__switch::after { background: url("/themes/neuvillette-drop-off.svg") center / contain no-repeat; }
+[data-theme="neuvillette"] :is(.hb__switch[aria-checked="true"], .hb__tool-row[aria-checked="true"] .hb__switch)::after {
+  background: url("/themes/neuvillette-drop.svg") center / contain no-repeat;
+}
+
+[data-theme="neuvillette"] [data-slot="button"][data-variant="default"] {
+  border: 1px solid #d9b872;
+  border-radius: 14px 3px;
+  background: linear-gradient(#2f6cd8, #17409a);
+  color: #fff;
+}
+[data-theme="neuvillette"] [data-slot="button"][data-variant="default"]:hover { filter: brightness(1.12); }
+[data-theme="neuvillette"] [data-slot="button"][data-variant="outline"] { border: 1px solid #d9b872; border-radius: 14px 3px; }
+[data-theme="neuvillette"] :is(.hb__field, [role="radiogroup"]) { border-radius: 8px; background: #0a1430d9; box-shadow: inset 0 0 0 1px #4d70b4; }
+[data-theme="neuvillette"] .hb__profile[aria-current="true"] { background: linear-gradient(90deg, #1d4fb8aa, transparent); box-shadow: inset 2px 0 0 #d9b872; }
+
+[data-theme="neuvillette"] input[type="range"] { appearance: none; height: 18px; background: none; }
+[data-theme="neuvillette"] input[type="range"]::-webkit-slider-runnable-track { height: 5px; border-radius: 5px; background: linear-gradient(90deg, #1d4fb8, #6fe0f2); }
+[data-theme="neuvillette"] input[type="range"]::-webkit-slider-thumb { appearance: none; width: 18px; height: 18px; margin-top: -7px; background: url("/themes/neuvillette-drop.svg") center / contain no-repeat; }
+[data-theme="neuvillette"] ::-webkit-scrollbar-thumb { background: #4d70b4; }
+
+/* Castlevania: black stone, blood red and bone. */
+[data-theme="castlevania"] {
+  --bezel: #0b0507; --panel: #150a0d; --well: #1f0e12; --sub: #2a1116;
+  --hairline: #4f1d24; --hairline-strong: #8a2d36; --edge: #b30f14;
+  --ink: #f6eeee; --ink-2: #e2d2d4; --ink-3: #bd9a9e;
+  --accent: #ff5a52; --accent-soft: #4a0c11; --art-scrim: transparent;
+  --font-display: "Palatino Linotype", "Book Antiqua", Georgia, serif;
+  --moss: #ff5a52; --piece-radius: 0; --piece-line: #8a2d36;
+  --shadow-float: 0 8px 28px #000c;
+}
+
+[data-theme="castlevania"].art-theme .hb__tabs { background: var(--theme-wallpaper) 35% top / cover no-repeat; }
+[data-theme="castlevania"].art-theme .hb__tabpanel { background: transparent; }
+[data-theme="castlevania"] .hb__top { position: relative; background: var(--bezel); border-bottom: 1px solid #b30f14; box-shadow: 0 0 12px #b30f1488; }
+[data-theme="castlevania"] .hb__top [role="tablist"] { background: transparent; }
+[data-theme="castlevania"] .hb__top [role="tab"][aria-selected="true"] { background: linear-gradient(#8f0d12, #3a0508); color: #fff; border-radius: 0; box-shadow: inset 0 -2px 0 #e9e4e6; }
+[data-theme="castlevania"] .hb__top [role="tab"][aria-selected="true"]::before { display: none; }
+
+/* The series title, cropped from the artwork, in the free space of the header. */
+[data-theme="castlevania"] .hb__top::after {
+  content: "";
+  position: absolute; top: 50%; right: 150px;
+  width: 150px; height: 38px; transform: translateY(-50%);
+  background: url("/themes/castlevania-title.webp") -163px -16px / 475px auto no-repeat;
+  mix-blend-mode: lighten;
+  pointer-events: none;
+}
+@media (max-width: 880px) { [data-theme="castlevania"] .hb__top::after { display: none; } }
+
+[data-theme="castlevania"] :is(.hb__page, .hb__rail, .hb__aside, .hb__side .hb__card, .hb__card--lead, [role="dialog"]) {
+  border: 1px solid #8a2d36;
+  border-radius: 0;
+  box-shadow: inset 0 0 0 3px #0b050799, inset 0 0 0 4px #e9e4e62e, var(--shadow-float);
+}
+[data-theme="castlevania"].art-theme .hb__page { background: url("/themes/castlevania-stone.svg"), linear-gradient(90deg, #0b050773, #0b0507a6); }
+[data-theme="castlevania"] :is(.hb__side .hb__card, .hb__rail, .hb__aside) { background: #0b0507b3; }
+[data-theme="castlevania"] [role="dialog"] { background: #150a0df2; }
+[data-theme="castlevania"] :is(.hb__builder, .blk) { background: #0b050759; }
+[data-theme="castlevania"] :is(.hb__head--sticky, .pal) { background: #0b050799; }
+[data-theme="castlevania"] :is(.hb__row-name, .hb__row-note, .hb__title, .hb__sub, .hb__field-label, .hb__legend-note) { text-shadow: 0 1px 3px #000, 0 0 3px #000; }
+
+[data-theme="castlevania"] :is(.hb__title, .hb__card-title) { color: #ffe9e9; letter-spacing: 0.06em; text-transform: uppercase; }
+[data-theme="castlevania"] :is(.hb__side .hb__card-title, .hb__rail-label) {
+  padding: 5px 16px; color: #fff; font-family: var(--font-display);
+  background: url("/themes/castlevania-bar.svg") center / 100% 100% no-repeat;
+}
+
+[data-theme="castlevania"] :is(.hb__tab-mark, .hb__gear-dot) {
+  width: 13px; height: 13px; border-radius: 50%;
+  background: url("/themes/castlevania-moon.svg") center / contain no-repeat;
+  box-shadow: none;
+}
+[data-theme="castlevania"] :is(.hb__tab-mark--off, .hb__gear-dot--off) { background-image: url("/themes/castlevania-moon-off.svg"); }
+[data-theme="castlevania"] .hb__switch { background: #170a0d; box-shadow: inset 0 0 0 1px #8a2d36; }
+[data-theme="castlevania"] :is(.hb__switch[aria-checked="true"], .hb__tool-row[aria-checked="true"] .hb__switch) { background: #8f0d12; box-shadow: inset 0 0 0 1px #e9e4e6; }
+[data-theme="castlevania"] .hb__switch::after { background: url("/themes/castlevania-moon-off.svg") center / contain no-repeat #e9e4e6; }
+[data-theme="castlevania"] :is(.hb__switch[aria-checked="true"], .hb__tool-row[aria-checked="true"] .hb__switch)::after {
+  background: url("/themes/castlevania-moon.svg") center / contain no-repeat #e9e4e6;
+}
+
+[data-theme="castlevania"] [data-slot="button"][data-variant="default"] { border: 1px solid #e9e4e6; border-radius: 0; background: linear-gradient(#c01218, #650609); color: #fff; letter-spacing: 0.04em; }
+[data-theme="castlevania"] [data-slot="button"][data-variant="default"]:hover { filter: brightness(1.15); }
+[data-theme="castlevania"] [data-slot="button"][data-variant="outline"] { border: 1px solid #8a2d36; border-radius: 0; }
+[data-theme="castlevania"] :is(.hb__field, [role="radiogroup"]) { border-radius: 0; background: #0b0507d9; box-shadow: inset 0 0 0 1px #8a2d36; }
+[data-theme="castlevania"] [role="radiogroup"] * { border-radius: 0; }
+[data-theme="castlevania"] .hb__profile[aria-current="true"] { background: linear-gradient(90deg, #8f0d12aa, transparent); box-shadow: inset 2px 0 0 #e9e4e6; border-radius: 0; }
+
+[data-theme="castlevania"] input[type="range"] { appearance: none; height: 18px; background: none; }
+[data-theme="castlevania"] input[type="range"]::-webkit-slider-runnable-track { height: 4px; background: linear-gradient(90deg, #650609, #ff2a2a); }
+[data-theme="castlevania"] input[type="range"]::-webkit-slider-thumb { appearance: none; width: 12px; height: 12px; margin-top: -4px; transform: rotate(45deg); background: #e9e4e6; border: 2px solid #8f0d12; }
+[data-theme="castlevania"] ::-webkit-scrollbar-thumb { background: #8f0d12; }
+
+/* A small pixel arrow for the pointer; it turns red over anything that can be clicked. Text fields keep the I-beam. */
+[data-theme="castlevania"], [data-theme="castlevania"] * { cursor: url("/themes/castlevania-cursor.svg?v=2") 0 0, auto !important; }
+[data-theme="castlevania"] :is(button:not(:disabled), a, select, summary, label, input:is([type="checkbox"], [type="range"], [type="radio"]), [role="tab"], [role="switch"], [role="radio"], .blk__grip), [data-theme="castlevania"] :is(button:not(:disabled), [role="tab"], [role="switch"]) * {
+  cursor: url("/themes/castlevania-cursor-hand.svg?v=2") 0 0, pointer !important;
+}
+[data-theme="castlevania"] :is(textarea, input:not([type="checkbox"], [type="range"], [type="radio"])) { cursor: text !important; }
+
+/* A leek for the pointer, edged in blue over anything that can be clicked. */
+[data-theme="miku"], [data-theme="miku"] * { cursor: url("/themes/miku-cursor.png?v=2") 0 5, auto !important; }
+[data-theme="miku"] :is(button:not(:disabled), a, select, summary, label, input:is([type="checkbox"], [type="range"], [type="radio"]), [role="tab"], [role="switch"], [role="radio"], .blk__grip), [data-theme="miku"] :is(button:not(:disabled), [role="tab"], [role="switch"]) * {
+  cursor: url("/themes/miku-cursor-hand.png?v=2") 0 5, pointer !important;
+}
+[data-theme="miku"] :is(textarea, input:not([type="checkbox"], [type="range"], [type="radio"])) { cursor: text !important; }
+
+/* Six Eyes: black glass over a live eye, tinted to match the chosen variation. */
+[data-theme="gojo"] {
+  --bezel: #020406; --panel: #070d12; --well: #0c161d; --sub: #10202a;
+  --hairline: #1d3846; --hairline-strong: #2f627a; --edge: var(--accent);
+  --ink: #eef9ff; --ink-2: #c6e2ef; --ink-3: #85a7b8;
+  --accent: #4fd8ff; --accent-soft: #0d3342; --art-scrim: transparent;
+}
+[data-theme="gojo"][data-eye="sharingan"] { --accent: #ff2a2a; --accent-soft: #420708; --hairline: #4a1416; --hairline-strong: #8c2226; }
+[data-theme="gojo"][data-eye="demonic"] { --accent: #ff4a3d; --accent-soft: #40100d; --hairline: #47201d; --hairline-strong: #853029; }
+[data-theme="gojo"][data-eye="snake"] { --accent: #b8ee3a; --accent-soft: #273a0c; --hairline: #2f421b; --hairline-strong: #567a27; }
+[data-theme="gojo"][data-eye="cat"] { --accent: #ffa526; --accent-soft: #42270a; --hairline: #46301a; --hairline-strong: #865620; }
+[data-theme="gojo"][data-eye="blackout"] { --accent: #c9ced6; --accent-soft: #1e2128; --hairline: #2a2d35; --hairline-strong: #4d525e; }
+
+/* The eye sits behind the page, so nothing between them may paint a solid fill. */
+html[data-theme="gojo"] { background: #010204; }
+[data-theme="gojo"] body,
+[data-theme="gojo"] #root,
+[data-theme="gojo"] #root > div,
+[data-theme="gojo"].art-theme :is(.hb__tabs, .hb__tabpanel) { background: transparent; }
+[data-theme="gojo"] .hb__top { background: #020406d9; border-bottom: 1px solid var(--accent); }
+[data-theme="gojo"].art-theme .hb__page { background: #03080b73; }
+[data-theme="gojo"] :is(.hb__side .hb__card, .hb__rail, .hb__aside) { background: #050b10b3; }
+[data-theme="gojo"] :is(.hb__builder, .blk) { background: #050b1059; }
+[data-theme="gojo"] :is(.hb__head--sticky, .pal) { background: #050b1099; }
+[data-theme="gojo"] [role="dialog"] { background: #070d12f2; border: 1px solid var(--hairline-strong); }

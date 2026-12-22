@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
+  <defs>
+    <linearGradient id="b" x1="4" y1="0" x2="60" y2="0" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#40566a"/>
+      <stop offset=".5" stop-color="#526a7d"/>
+      <stop offset="1" stop-color="#40566a"/>
+    </linearGradient>
+    <mask id="n" maskUnits="userSpaceOnUse" x="-8" y="-8" width="80" height="80">
+      <path fill="#fff" d="M-8-8h80v80h-80z"/>
+      <path stroke="#000" stroke-width="2.6" d="M17 42l-5 12M47 42l5 12M32 44v14"/>
+    </mask>
+  </defs>
+  <g transform="rotate(-24 32 32)">
+    <!-- glow -->
+    <ellipse cx="32" cy="32" rx="26" ry="17" stroke="#40566a" stroke-width="12" opacity="0"/>
+    <ellipse cx="32" cy="32" rx="26" ry="17" stroke="#40566a" stroke-width="8.5" opacity=".12"/>
+    <!-- band: thin far side, broad near side, notched -->
+    <path mask="url(#n)" fill="url(#b)" fill-rule="evenodd" d="M3 32a29 20 0 0 1 58 0a29 20 0 0 1-58 0zM8 30.5a24 14.5 0 0 0 48 0a24 14.5 0 0 0-48 0z"/>
+    <!-- inner lit rim -->
+    <path stroke="#6b8496" stroke-width="1.6" stroke-linecap="round" d="M8.6 33.5a24 14.5 0 0 0 46.8 0"/>
+    <!-- ticks on the far side -->
+    <path stroke="#6b8496" stroke-width="1.6" d="M32 8.5v4M17 11.5l1.8 3.6M47 11.5l-1.8 3.6"/>
+  </g>
+</svg>

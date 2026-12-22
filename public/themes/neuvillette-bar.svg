@@ -1,0 +1,44 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 40" preserveAspectRatio="none" fill="none">
+  <defs>
+    <linearGradient id="plate" x1="0" y1="0" x2="240" y2="0" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#0d1a3e"/>
+      <stop offset=".6" stop-color="#122a66"/>
+      <stop offset="1" stop-color="#1d4fb8"/>
+    </linearGradient>
+    <linearGradient id="shade" x1="0" y1="0" x2="0" y2="1">
+      <stop stop-color="#eaf4ff" stop-opacity=".09"/>
+      <stop offset=".5" stop-color="#0a1430" stop-opacity="0"/>
+      <stop offset="1" stop-color="#0a1430" stop-opacity=".45"/>
+    </linearGradient>
+    <linearGradient id="gold" x1="0" y1="0" x2="240" y2="0" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#d9b872" stop-opacity=".65"/>
+      <stop offset="1" stop-color="#ecd49a"/>
+    </linearGradient>
+    <linearGradient id="fade" x1="150" y1="0" x2="200" y2="0" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#d9b872" stop-opacity="0"/>
+      <stop offset="1" stop-color="#d9b872"/>
+    </linearGradient>
+    <linearGradient id="drop" x1="0" y1="12" x2="0" y2="28" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#eaf4ff"/>
+      <stop offset="1" stop-color="#35d0e8"/>
+    </linearGradient>
+  </defs>
+  <!-- plate with scooped corners -->
+  <path d="M5 1H235Q235 5 239 6V34Q235 35 235 39H5Q5 35 1 34V6Q5 5 5 1Z" fill="url(#plate)"/>
+  <path d="M5 1H235Q235 5 239 6V34Q235 35 235 39H5Q5 35 1 34V6Q5 5 5 1Z" fill="url(#shade)" stroke="url(#gold)" stroke-width="1.2" vector-effect="non-scaling-stroke"/>
+  <!-- flourish -->
+  <g stroke-width="1" stroke-linecap="round">
+    <g stroke="url(#fade)">
+      <path d="M150 20C172 20 182 19 190 14c5-3.2 11-2 11 2.2 0 3.4-5 3.8-5.4.8" vector-effect="non-scaling-stroke"/>
+      <path d="M162 22.500c14 0 21 .5 28 4.5 5 3 11 1.8 11-2.2 0-3.2-5-3.6-5.4-.8" vector-effect="non-scaling-stroke"/>
+    </g>
+    <g stroke="#d9b872">
+      <path d="M214 7c-5 5-8 8-8 13s3 8 8 13" vector-effect="non-scaling-stroke"/>
+      <path d="M214 7c5 5 8 8 8 13s-3 8-8 13" vector-effect="non-scaling-stroke"/>
+      <path d="M222 20c4-1 7-4 6.5-7.5-.4-2.6-4-2.3-3.8.2" vector-effect="non-scaling-stroke"/>
+      <path d="M222 20c4 1 7 4 6.5 7.5-.4 2.6-4 2.3-3.8-.2" vector-effect="non-scaling-stroke"/>
+    </g>
+  </g>
+  <path d="M214 12c-1.6 3.5-4.5 6-4.5 9.500a4.5 4.7 0 0 0 9 0c0-3.5-2.9-6-4.5-9.500Z" fill="url(#drop)"/>
+  <ellipse cx="233" cy="20" rx="1.3" ry="1.5" fill="#35d0e8"/>
+</svg>

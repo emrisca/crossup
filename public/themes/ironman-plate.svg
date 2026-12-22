@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 40" preserveAspectRatio="none">
+  <defs>
+    <linearGradient id="imp-red" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#c4141c"/>
+      <stop offset=".55" stop-color="#b01219"/>
+      <stop offset="1" stop-color="#8f0f14"/>
+    </linearGradient>
+    <linearGradient id="imp-gold" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ffc857"/>
+      <stop offset=".5" stop-color="#e8a52f"/>
+      <stop offset="1" stop-color="#9a6416"/>
+    </linearGradient>
+    <clipPath id="imp-face"><path d="M2.200 5H227L212 35H2.200Z"/></clipPath>
+  </defs>
+  <!-- black edge, gold bevel, black inner line, red face -->
+  <path d="M0 0H240L220 40H0Z" fill="#0a0807"/>
+  <path d="M.6 2H235.500L217.500 38H.6Z" fill="url(#imp-gold)"/>
+  <path d="M.6 2H235.500L234.500 4H.6Z" fill="#fbf1d8" fill-opacity=".6"/>
+  <path d="M1.800 4H229.500L213.500 36H1.800Z" fill="#0a0807"/>
+  <path d="M2.200 5H227L212 35H2.200Z" fill="url(#imp-red)"/>
+  <g clip-path="url(#imp-face)">
+    <path d="M2 5H227V7H2Z" fill="#fbf1d8" fill-opacity=".22"/>
+    <path d="M2 32.500H227V35H2Z" fill="#0a0807" fill-opacity=".28"/>
+    <!-- right-hand armour detail -->
+    <path d="M190 5H240V35H175Z" fill="#8f0f14"/>
+    <path d="M188.500 5H190.500L175.500 35H173.500Z" fill="#0a0807"/>
+    <path d="M190.500 5H191.700L176.700 35H175.500Z" fill="#fbf1d8" fill-opacity=".3"/>
+    <path d="M199 11H204L195 29H190ZM208 11H213L204 29H199Z" fill="#0a0807"/>
+    <path d="M200.200 13H203L195.500 28H192.700ZM209.200 13H212L204.500 28H201.700Z" fill="url(#imp-gold)"/>
+    <!-- light wear, kept to the edges and right side -->
+    <path d="M150 5l5 0-2 1.600-1.500-.4zM118 35l7 0-2-1.500-3 .4zM60 35l5 0-1.500-1.200zM181 31l2-3 .6 1-1.700 3zM219 8l4-1-2 3zM168 5l3 0-1 2.200z" fill="#0a0807" fill-opacity=".6"/>
+    <path d="M140 30L158 27.500L158 27.900ZM146 32L155 30.700V31ZM160 12L170 10.500V10.900Z" fill="#fbf1d8" fill-opacity=".28"/>
+  </g>
+  <!-- chips in the gold -->
+  <path d="M84 2h5l-1.500 1.300-2-.2zM163 38h6l-2-1.400-2 .4zM229 11l1.500-3 .5 1.500zM30 38h4l-1.500-1z" fill="#0a0807" fill-opacity=".7"/>
+</svg>

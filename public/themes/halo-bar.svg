@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 40" preserveAspectRatio="none" fill="none">
+  <defs>
+    <linearGradient id="p" x1="0" y1="0" x2="240" y2="0" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#12303f" stop-opacity=".86"/>
+      <stop offset=".6" stop-color="#183f54" stop-opacity=".82"/>
+      <stop offset="1" stop-color="#24587a" stop-opacity=".8"/>
+    </linearGradient>
+    <linearGradient id="s" x1="0" y1="0" x2="0" y2="40" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#a8f0ff" stop-opacity=".16"/>
+      <stop offset=".45" stop-color="#6fd3ff" stop-opacity="0"/>
+      <stop offset="1" stop-color="#0c1013" stop-opacity=".3"/>
+    </linearGradient>
+    <linearGradient id="e" x1="0" y1="0" x2="240" y2="0" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#6fd3ff" stop-opacity=".75"/>
+      <stop offset=".75" stop-color="#6fd3ff" stop-opacity=".6"/>
+      <stop offset="1" stop-color="#a8f0ff"/>
+    </linearGradient>
+    <linearGradient id="m" x1="150" y1="0" x2="228" y2="0" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#6fd3ff" stop-opacity=".08"/>
+      <stop offset="1" stop-color="#a8f0ff" stop-opacity=".6"/>
+    </linearGradient>
+  </defs>
+  <path fill="url(#p)" d="M9 1H231L239 11V29L231 39H9L1 29V11Z"/>
+  <path fill="url(#s)" d="M9 1H231L239 11V29L231 39H9L1 29V11Z"/>
+  <!-- shield charge cells, brightening to the right -->
+  <path fill="url(#m)" d="M152 30h10l2 4h-10zM166 30h10l2 4h-10zM180 30h10l2 4h-10zM194 30h10l2 4h-10zM208 30h10l2 4h-10z"/>
+  <g stroke-linejoin="miter">
+    <path vector-effect="non-scaling-stroke" stroke="#6fd3ff" stroke-opacity=".16" stroke-width="3" d="M9 1.5H231L238.5 11V29L231 38.5H9L1.5 29V11Z"/>
+    <path vector-effect="non-scaling-stroke" stroke="url(#e)" d="M9 1.5H231L238.5 11V29L231 38.5H9L1.5 29V11Z"/>
+    <!-- bright end brackets -->
+    <path vector-effect="non-scaling-stroke" stroke="#a8f0ff" stroke-width="1.5" d="M20 1.5H9L1.5 11V29L9 38.5H20M220 1.5H231L238.5 11V29L231 38.5H220"/>
+  </g>
+</svg>

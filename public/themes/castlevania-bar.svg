@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 40" preserveAspectRatio="none">
+<defs>
+<linearGradient id="f"><stop stop-color="#0b0507"/><stop offset=".5" stop-color="#22070b"/><stop offset=".85" stop-color="#650b10"/><stop offset="1" stop-color="#8c0d12"/></linearGradient>
+<linearGradient id="v" x2="0" y2="1"><stop stop-color="#e9e4e6" stop-opacity=".1"/><stop offset=".35" stop-color="#e9e4e6" stop-opacity="0"/><stop offset=".55" stop-color="#0b0507" stop-opacity="0"/><stop offset="1" stop-color="#0b0507" stop-opacity=".5"/></linearGradient>
+<linearGradient id="s" x2="0" y2="1"><stop stop-color="#e9e4e6"/><stop offset=".5" stop-color="#8e8a93"/><stop offset="1" stop-color="#5b5660"/></linearGradient>
+<linearGradient id="t" x1="150" x2="214" y1="0" y2="0" gradientUnits="userSpaceOnUse"><stop stop-color="#ff2a2a" stop-opacity="0"/><stop offset="1" stop-color="#ff2a2a" stop-opacity=".42"/></linearGradient>
+</defs>
+<path d="M0.0 20C7.0 18 11.0 11 14.0 0.5H226.0C229.0 11 233.0 18 240.0 20C233.0 22 229.0 29 226.0 39.5H14.0C11.0 29 7.0 22 0.0 20Z" fill="#0b0507"/>
+<path d="M1.6 20C8.6 18 11.3 11 14.3 1.5H225.7C228.7 11 231.4 18 238.4 20C231.4 22 228.7 29 225.7 38.5H14.3C11.3 29 8.6 22 1.6 20Z" fill="url(#s)"/>
+<path d="M3.2 20C10.2 18 11.6 11 14.6 2.5H225.4C228.4 11 229.8 18 236.8 20C229.8 22 228.4 29 225.4 37.5H14.6C11.6 29 10.2 22 3.2 20Z" fill="#0b0507"/>
+<path d="M4.5 20C11.5 18 11.8 11 14.8 3.3H225.2C228.2 11 228.5 18 235.5 20C228.5 22 228.2 29 225.2 36.7H14.8C11.8 29 11.5 22 4.5 20Z" fill="url(#f)"/>
+<path d="M154 36V17Q154 10 160 5Q166 10 166 17V36M160 36V20M154 20Q157 13 160 20Q163 13 166 20M166 36V17Q166 10 172 5Q178 10 178 17V36M172 36V20M166 20Q169 13 172 20Q175 13 178 20M178 36V17Q178 10 184 5Q190 10 190 17V36M184 36V20M178 20Q181 13 184 20Q187 13 190 20M190 36V17Q190 10 196 5Q202 10 202 17V36M196 36V20M190 20Q193 13 196 20Q199 13 202 20M202 36V17Q202 10 208 5Q214 10 214 17V36M208 36V20M202 20Q205 13 208 20Q211 13 214 20" fill="none" stroke="url(#t)" stroke-width=".9"/>
+<path d="M4.5 20C11.5 18 11.8 11 14.8 3.3H225.2C228.2 11 228.5 18 235.5 20C228.5 22 228.2 29 225.2 36.7H14.8C11.8 29 11.5 22 4.5 20Z" fill="url(#v)"/>
+<path d="M221 13L225 20L221 27L217 20Z" fill="#ff2a2a" stroke="#0b0507" stroke-width="1"/>
+</svg>

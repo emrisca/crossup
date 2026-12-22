@@ -2,6 +2,12 @@ import { useEffect, useState } from "react";
 
 export const THEME_OPTIONS = ["Light", "Dark", "Cream"] as const;
 export const ART_THEMES = [
+  { id: "castlevania", name: "Castlevania", background: "/themes/castlevania.jpg", scheme: "dark" },
+  { id: "gojo", name: "Six Eyes", background: "/themes/gojo.jpg", scheme: "dark" },
+  { id: "halo", name: "Halo", background: "/themes/halo.webp", scheme: "dark" },
+  { id: "ironman", name: "Iron Man", background: "/themes/ironman.jpg", scheme: "dark" },
+  { id: "miku", name: "Miku", background: "/themes/miku.svg", scheme: "dark" },
+  { id: "neuvillette", name: "Neuvillette", background: "/themes/neuvillette.webp", scheme: "dark" },
   { id: "mileshouse", name: "Mileshouse", background: "/themes/mileshouse.png", scheme: "dark" },
   { id: "pip-boy-terminal", name: "Pip-Boy Terminal", background: "/themes/pip-boy-terminal.png", scheme: "dark" },
   { id: "nainemom", name: "Nainemom", background: "/themes/nainemom.png", scheme: "light" },

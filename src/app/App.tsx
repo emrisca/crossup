@@ -18,6 +18,11 @@ import { AutoClickerTab } from "./AutoClickerTab";
 import { AddProfileDialog, MappingDialog, SettingsDialog, SocdDialog } from "./Dialogs";
 import { MacrosTab } from "./MacrosTab";
 import { RemapperTab } from "./RemapperTab";
+import { SwordFollower } from "./SwordFollower";
+import { IronFlyers } from "./IronFlyers";
+import { IronCursor } from "./IronArsenal";
+import { EyeBackground } from "./EyeTheme";
+import { RippleOverlay } from "./RippleOverlay";
 import { ReplayerTab } from "./ReplayerTab";
 import { TyperTab } from "./TyperTab";
 import { UndoBar } from "./UndoBar";
@@ -124,6 +129,30 @@ function ToolMenu({
 
 export function App() {
   const [appearance, setAppearance] = useAppearance();
+  const [flyers, setFlyers] = useState<number[]>(() => {
+    try {
+      const saved: unknown = JSON.parse(localStorage.getItem("crossup.flyers") ?? "[]");
+      return Array.isArray(saved) ? saved.filter((id) => typeof id === "number") : [];
+    } catch {
+      return [];
+    }
+  });
+  const [gun, setGun] = useState(() => Number(localStorage.getItem("crossup.gun")) || 0);
+  const chooseGun = (id: number) => {
+    localStorage.setItem("crossup.gun", String(id));
+    setGun(id);
+  };
+  const [eye, setEye] = useState(() => localStorage.getItem("crossup.eye") ?? "original");
+  const chooseEye = (id: string) => {
+    localStorage.setItem("crossup.eye", id);
+    setEye(id);
+  };
+  const toggleFlyer = (id: number) =>
+    setFlyers((current) => {
+      const next = current.includes(id) ? current.filter((other) => other !== id) : [...current, id];
+      localStorage.setItem("crossup.flyers", JSON.stringify(next));
+      return next;
+    });
   const [view, setView] = useState<View | null>(null);
   const [activity, setActivity] = useState<Activity | null>(null);
   const [tab, setTab] = useState(readTab);
@@ -143,6 +172,21 @@ export function App() {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [addProfileOpen, setAddProfileOpen] = useState(false);
   const [socdOpen, setSocdOpen] = useState(false);
+  const [ripple, setRipple] = useState(() => {
+    try {
+      return localStorage.getItem("crossup.ripple") === "on";
+    } catch {
+      return false;
+    }
+  });
+  const toggleRipple = () => {
+    setRipple(!ripple);
+    try {
+      localStorage.setItem("crossup.ripple", ripple ? "off" : "on");
+    } catch {
+      // Applies for this session if storage is unavailable.
+    }
+  };
   const [editorOpen, setEditorOpen] = useState(false);
   const [editing, setEditing] = useState<MappingView | null>(null);
 
@@ -292,6 +336,11 @@ export function App() {
 
   return (
     <div className="hb hb--shell">
+      {ripple && <RippleOverlay />}
+      {appearance === "castlevania" && <SwordFollower />}
+      {appearance === "gojo" && <EyeBackground key={eye} eye={eye} />}
+      {appearance === "ironman" && <IronCursor gun={gun} />}
+      {appearance === "ironman" && flyers.length > 0 && <IronFlyers enabled={flyers} />}
       <Tabs
         items={tabs}
         value={tab}
@@ -403,6 +452,14 @@ export function App() {
       <SettingsDialog
         appearance={appearance}
         setAppearance={setAppearance}
+        ripple={ripple}
+        onRipple={toggleRipple}
+        flyers={flyers}
+        onFlyer={toggleFlyer}
+        gun={gun}
+        onGun={chooseGun}
+        eye={eye}
+        onEye={chooseEye}
         open={settingsOpen}
         onClose={() => setSettingsOpen(false)}
         view={view}

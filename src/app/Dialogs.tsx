@@ -1,3 +1,5 @@
+import { IronMenu } from "./IronArsenal";
+import { EyeMenu } from "./EyeTheme";
 import { Button } from "@/components/ui/button";
 import { ART_THEMES, THEME_OPTIONS } from "@/theme/appearance";
 import { useEffect, useMemo, useState } from "react";
@@ -39,6 +41,14 @@ export function SettingsDialog({
   onSocd,
   appearance,
   setAppearance,
+  ripple,
+  onRipple,
+  flyers,
+  onFlyer,
+  gun,
+  onGun,
+  eye,
+  onEye,
 }: {
   open: boolean;
   onClose: () => void;
@@ -50,6 +60,14 @@ export function SettingsDialog({
   onSocd: () => void;
   appearance: string;
   setAppearance: (value: string) => void;
+  ripple: boolean;
+  onRipple: () => void;
+  flyers: number[];
+  onFlyer: (id: number) => void;
+  gun: number;
+  onGun: (id: number) => void;
+  eye: string;
+  onEye: (id: string) => void;
 }) {
   const autostart = view.autostart;
   const activeTheme = ART_THEMES.find(({ id }) => id === appearance);
@@ -117,6 +135,22 @@ export function SettingsDialog({
             </div>
           </div>
         </details>
+
+        <div className="hb__row">
+          <span style={{ display: "flex", flexDirection: "column", flex: 1 }}>
+            <span className="hb__row-name">Ripple effect</span>
+            <span className="hb__row-note">
+              Water ripples follow the pointer across the whole window
+            </span>
+          </span>
+          <Switch checked={ripple} label="Ripple effect" onChange={onRipple} />
+        </div>
+
+        {appearance === "gojo" && <EyeMenu eye={eye} onEye={onEye} />}
+
+        {appearance === "ironman" && (
+          <IronMenu flyers={flyers} onFlyer={onFlyer} gun={gun} onGun={onGun} Toggle={Switch} />
+        )}
 
         <div className="hb__row">
           <span style={{ display: "flex", flexDirection: "column", flex: 1 }}>
