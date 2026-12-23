@@ -16,6 +16,7 @@ import { Card, Line } from "./AutoClickerTab";
 import { HotkeyField } from "./HotkeyField";
 import { NumberField } from "./NumberField";
 import { pushUndo } from "./undo";
+import { Timeline } from "./Timeline";
 
 const STATUS: Record<ReplayStateView["status"], string> = {
   idle: "Idle",
@@ -283,6 +284,18 @@ export function ReplayerTab({
               </Button>
             </div>
           </Card>
+        )}
+
+        {chosen && (
+          <Timeline
+            id={chosen.id}
+            duration={chosen.durationMs}
+            events={chosen.events}
+            keys={view.keys}
+            busy={busy}
+            run={run}
+            onError={onError}
+          />
         )}
 
         <Card

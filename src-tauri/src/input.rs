@@ -33,6 +33,11 @@ use windows::Win32::UI::WindowsAndMessaging::{
 };
 
 use crate::keys;
+use windows::Win32::UI::Input::KeyboardAndMouse::{
+    GetKeyState, GetKeyboardLayout, MapVirtualKeyExW, VkKeyScanExW, MAPVK_VK_TO_CHAR,
+    MAPVK_VK_TO_VSC, VK_CAPITAL,
+};
+use windows::Win32::UI::WindowsAndMessaging::{GetForegroundWindow, GetWindowThreadProcessId};
 
 /// One wheel notch, the unit `MOUSEEVENTF_WHEEL` counts in.
 const WHEEL_DELTA: i32 = 120;
@@ -184,6 +189,29 @@ pub fn text(text: &str) {
         }
     }
     send(&inputs);
+}
+
+/// The key that types this character on the layout of the window in front, and
+/// whether it needs Shift. `None` when no plain key does: it takes AltGr, it is
+/// a dead key, or the layout does not have it.
+pub fn stroke(character: char) -> Option<(u16, bool)> {
+    let unit = u16::try_from(u32::from(character)).ok()?;
+    unsafe {
+        let thread = GetWindowThreadProcessId(GetForegroundWindow(), None);
+        let layout = GetKeyboardLayout(thread);
+        let found = VkKeyScanExW(unit, layout);
+        if found == -1 || (found as u16 >> 8) & !1 != 0 {
+            return None;
+        }
+        let key = u32::from(found as u16 & 0xff);
+        if MapVirtualKeyExW(key, MAPVK_VK_TO_CHAR, layout) & 0x8000_0000 != 0 {
+            return None;
+        }
+        let scan = u16::try_from(MapVirtualKeyExW(key, MAPVK_VK_TO_VSC, layout)).ok()?;
+        let caps = GetKeyState(i32::from(VK_CAPITAL.0)) & 1 != 0;
+        let shift = found as u16 & 0x100 != 0;
+        (scan != 0).then_some((scan, shift != (caps && character.is_alphabetic())))
+    }
 }
 
 // ── mouse ──────────────────────────────────────────────────────────

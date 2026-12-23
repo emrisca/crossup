@@ -367,6 +367,30 @@ export type TyperSettings = {
   typoDefer: boolean;
   /** How far each word's pace may wander, as a share either side. */
   paceVariation: number;
+  /** How strongly the letter pair sets the gap, 0 to 1. */
+  pairTiming: number;
+  /** How much common words are rushed and hard ones slowed, 0 to 1. */
+  wordFamiliarity: number;
+  commaPauseMs: number;
+  paragraphPauseMs: number;
+  burstiness: number;
+  /** How much slower the end of a long draft is, 0 to 0.5. */
+  fatigue: number;
+  /** Kinds of mistake, weighted against each other. */
+  typoNeighbour: number;
+  typoSwap: number;
+  typoDouble: number;
+  typoSkip: number;
+  typoShift: number;
+  typoRow: number;
+  noticeLate: number;
+  wordDelete: number;
+  secondThoughts: number;
+  /** Press real keys instead of sending text packets. */
+  realKeys: boolean;
+  holdMs: number;
+  holdSpread: number;
+  rollover: number;
 };
 
 export const DEFAULT_TYPER: TyperSettings = {
@@ -382,6 +406,25 @@ export const DEFAULT_TYPER: TyperSettings = {
   thinkInLongSentence: true,
   typoDefer: false,
   paceVariation: 0.2,
+  pairTiming: 0,
+  wordFamiliarity: 0,
+  commaPauseMs: 0,
+  paragraphPauseMs: 0,
+  burstiness: 0,
+  fatigue: 0,
+  typoNeighbour: 10,
+  typoSwap: 0,
+  typoDouble: 0,
+  typoSkip: 0,
+  typoShift: 0,
+  typoRow: 0,
+  noticeLate: 0,
+  wordDelete: 0,
+  secondThoughts: 0,
+  realKeys: false,
+  holdMs: 70,
+  holdSpread: 0.4,
+  rollover: 0,
 };
 
 /** What a run is doing, as the shell reports it. */
@@ -1854,6 +1897,17 @@ async function mockCall<T>(command: string, args?: Record<string, unknown>): Pro
       }, 0);
       break;
     }
+    case "get_recording":
+      return [
+        { kind: "key", t: 0, scan: 17, down: true },
+        { kind: "key", t: 420, scan: 17, down: false },
+        ...Array.from({ length: 30 }, (_, i) => ({ kind: "move", t: 700 + i * 20, x: 100 + i * 8, y: 200 })),
+        { kind: "button", t: 1500, x: 340, y: 200, button: "left", down: true },
+        { kind: "button", t: 1580, x: 340, y: 200, button: "left", down: false },
+        { kind: "wheel", t: 2600, x: 340, y: 200, amount: -1 },
+      ] as T;
+    case "debug_state":
+      return { path: "0", paused: false, stepping: false } as T;
     case "running_windows":
       // Enough titles to show the suggestions working in a browser.
       return ["Counter-Strike 2", "Notepad", "Visual Studio Code"] as T;

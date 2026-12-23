@@ -503,6 +503,48 @@ export function MacrosTab({
   }, [push, onError]);
 
   const runningMacro = activity?.running && activity.running !== "clicker";
+  const runningThis = Boolean(runningMacro && draft && activity?.running === draft.name);
+  const [debug, setDebug] = useState<{ path: string; paused: boolean; stepping: boolean } | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+
+  // Follow the run block by block while the macro on screen is the one running.
+  useEffect(() => {
+    if (!runningThis) {
+      setDebug(null);
+      return;
+    }
+    let live = true;
+    const tick = () =>
+      void call<{ path: string; paused: boolean; stepping: boolean }>("debug_state")
+        .then((next) => {
+          if (live && typeof next?.path === "string") setDebug(next);
+        })
+        .catch(() => undefined);
+    tick();
+    const id = window.setInterval(tick, 100);
+    return () => {
+      live = false;
+      window.clearInterval(id);
+    };
+  }, [runningThis]);
+
+  // Marked on the row itself, so a fast loop does not re-render the whole tree.
+  const livePath = debug?.path ?? "";
+  const paused = debug?.paused ?? false;
+  useEffect(() => {
+    if (!livePath) return;
+    const row = document.querySelector<HTMLElement>(`[data-blk="${livePath}"]`);
+    if (!row) return;
+    row.classList.add("blk--live");
+    if (paused) row.scrollIntoView({ block: "nearest" });
+    return () => row.classList.remove("blk--live");
+  }, [livePath, paused]);
+
+  const start = (command: "run_macro" | "debug_macro") => {
+    if (!draft || !view.macros_enabled) return;
+    onError(null);
+    void run("save_macro", { definition: draft }).then(() => run(command, { id: draft.id }));
+  };
 
   /**
    * Open the macro a picture is used in, and put that block in view.
@@ -575,10 +617,29 @@ export function MacrosTab({
         <div className="hb__rail-head">
           <span className="hb__rail-label">Macros</span>
           <span className="hb__spacer" />
+          <Button variant="ghost" size="custom" type="button" className="hb__mini"
+            onClick={() => {
+              onError(null);
+              setNotice(null);
+              void call<string | null>("import_macro")
+                .then((message) => {
+                  if (typeof message !== "string") return;
+                  setNotice(message);
+                  return run("snapshot");
+                })
+                .catch((reason) => onError(String(reason)));
+            }}>
+            Import
+          </Button>
           <Button variant="ghost" size="custom" type="button" className="hb__mini" onClick={() => setNewOpen(true)}>
             New
           </Button>
         </div>
+        {notice && (
+          <p className="hb__card-note" style={{ padding: "6px 10px" }}>
+            {notice}
+          </p>
+        )}
         <div className="hb__nav">
           {view.macros.length === 0 && (
             <p className="hb__card-note hb__dim" style={{ padding: "6px 10px" }}>
@@ -692,25 +753,49 @@ export function MacrosTab({
                 </p>
               </div>
               <span className="hb__spacer" />
-              {runningMacro && activity?.running === draft.name ? (
-                <Button type="button"
-                  variant="destructive"
-                  onClick={() => void call("stop_activity").catch(() => undefined)}
-                >
-                  Stop
-                </Button>
+              <Button type="button" size="sm" variant="ghost"
+                onClick={() => {
+                  onError(null);
+                  void run("save_macro", { definition: draft })
+                    .then(() => call("export_macro", { id: draft.id }))
+                    .catch((reason) => onError(String(reason)));
+                }}>
+                Export
+              </Button>
+              {runningThis ? (
+                <>
+                  {debug?.stepping && (
+                    <>
+                      <Button type="button" variant="outline" disabled={!paused}
+                        title="Or press F8, so the program you are testing keeps the focus"
+                        onClick={() => void call("debug_step").catch(() => undefined)}>
+                        Next (F8)
+                      </Button>
+                      <Button type="button" variant="outline"
+                        title="Or press F9"
+                        onClick={() => void call("debug_resume").catch(() => undefined)}>
+                        Continue (F9)
+                      </Button>
+                    </>
+                  )}
+                  <Button type="button"
+                    variant="destructive"
+                    onClick={() => void call("stop_activity").catch(() => undefined)}
+                  >
+                    Stop
+                  </Button>
+                </>
               ) : (
-                <Button type="button"
-                  disabled={!view.macros_enabled}
-                  onClick={() => {
-                    if (!view.macros_enabled) return;
-                    void run("save_macro", { definition: draft }).then(() =>
-                      run("run_macro", { id: draft.id }),
-                    );
-                  }}
-                >
-                  Run macro
-                </Button>
+                <>
+                  <Button type="button" variant="outline" disabled={!view.macros_enabled}
+                    title="Run one block at a time: F8 for the next, F9 for the rest"
+                    onClick={() => start("debug_macro")}>
+                    Step through
+                  </Button>
+                  <Button type="button" disabled={!view.macros_enabled} onClick={() => start("run_macro")}>
+                    Run macro
+                  </Button>
+                </>
               )}
             </div>
 

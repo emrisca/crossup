@@ -12,7 +12,9 @@ mod autostart;
 mod clicker;
 pub mod clipboard;
 mod config;
+mod debug;
 mod hook;
+mod humanize;
 mod input;
 mod keys;
 mod macros;
@@ -23,6 +25,7 @@ mod vision;
 mod replay;
 mod runtime;
 mod screenshots;
+mod share;
 mod socd;
 pub mod spawn;
 mod typer;
@@ -59,6 +62,10 @@ enum Undo {
     Macro {
         index: usize,
         definition: Macro,
+    },
+    /// A recording as it was before it was edited.
+    Edit {
+        recording: replay::Recording,
     },
     Mapping {
         profile: String,
@@ -558,6 +565,251 @@ fn save_recording(
         save(&app, &shared);
     }
     Ok(snapshot(state))
+}
+
+/// Everything in one recording, for the timeline.
+#[tauri::command]
+fn get_recording(state: State<'_, SharedState>, id: String) -> Result<Vec<replay::Event>, String> {
+    let shared = state.lock().unwrap();
+    find_recording(&shared.settings, &id).map(|recording| recording.events.clone())
+}
+
+fn find_recording<'a>(settings: &'a Settings, id: &str) -> Result<&'a replay::Recording, String> {
+    settings
+        .replay
+        .recordings
+        .iter()
+        .find(|entry| entry.id == id)
+        .ok_or_else(|| "that recording is no longer in the list".to_string())
+}
+
+#[tauri::command]
+fn edit_recording(
+    app: AppHandle,
+    state: State<'_, SharedState>,
+    id: String,
+    edit: replay::Edit,
+) -> Result<View, String> {
+    let mut shared = state.lock().unwrap();
+    let before = find_recording(&shared.settings, &id)?.clone();
+    let events = replay::edited(&before.events, edit)?;
+    if let Some(entry) = shared.settings.replay.recordings.iter_mut().find(|entry| entry.id == id) {
+        // The last event is the length, as when it was recorded.
+        entry.duration_ms = match events.last() {
+            Some(
+                replay::Event::Move { t, .. }
+                | replay::Event::Button { t, .. }
+                | replay::Event::Wheel { t, .. }
+                | replay::Event::Key { t, .. },
+            ) => *t,
+            None => 0,
+        };
+        entry.events = events;
+    }
+    *UNDO.lock().unwrap() = Some(Undo::Edit { recording: before });
+    save(&app, &shared);
+    Ok(view_of(&shared))
+}
+
+/// Write a recording out as a new macro.
+#[tauri::command]
+fn convert_recording(app: AppHandle, state: State<'_, SharedState>, id: String) -> Result<View, String> {
+    let mut shared = state.lock().unwrap();
+    let recording = find_recording(&shared.settings, &id)?;
+    let steps = replay::to_steps(&recording.events)?;
+    let name = free_name(&shared.settings, &recording.name);
+    let definition = Macro {
+        id: macro_id(&shared.settings),
+        name,
+        hotkey: String::new(),
+        only_when: String::new(),
+        enabled: true,
+        steps,
+    };
+    macros::validate(&definition)?;
+    shared.settings.macros.push(definition);
+    save(&app, &shared);
+    Ok(view_of(&shared))
+}
+
+fn macro_id(settings: &Settings) -> String {
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|since| since.as_millis())
+        .unwrap_or(0);
+    (0..)
+        .map(|extra| format!("macro-{:x}", now + extra))
+        .find(|id| !settings.macros.iter().any(|entry| &entry.id == id))
+        .unwrap_or_default()
+}
+
+fn free_name(settings: &Settings, wanted: &str) -> String {
+    let taken = |name: &str| settings.macros.iter().any(|entry| entry.name == name);
+    if !taken(wanted) {
+        return wanted.to_string();
+    }
+    (2..)
+        .map(|number| format!("{wanted} {number}"))
+        .find(|name| !taken(name))
+        .unwrap_or_default()
+}
+
+#[tauri::command]
+fn debug_macro(
+    app: AppHandle,
+    state: State<'_, SharedState>,
+    runtime: State<'_, RuntimeState>,
+    id: String,
+) -> Result<(), String> {
+    let definition = {
+        let shared = state.lock().unwrap();
+        if !shared.settings.macros_enabled {
+            return Err("the macros are switched off".to_string());
+        }
+        shared
+            .settings
+            .macros
+            .iter()
+            .find(|entry| entry.id == id)
+            .cloned()
+            .ok_or_else(|| "that macro is no longer in the list".to_string())?
+    };
+    runtime::start_macro_stepping(&runtime, &app, &definition, true)
+}
+
+#[tauri::command]
+fn debug_state() -> debug::DebugView {
+    debug::view()
+}
+
+#[tauri::command]
+fn debug_step() {
+    debug::step();
+}
+
+#[tauri::command]
+fn debug_resume() {
+    debug::resume();
+}
+
+/// Save a macro, with what it uses, to a file the person chooses.
+#[tauri::command]
+async fn export_macro(app: AppHandle, id: String) -> Result<(), String> {
+    let bundle = {
+        let state = app.state::<SharedState>();
+        let shared = state.lock().unwrap();
+        let mut definition = shared
+            .settings
+            .macros
+            .iter()
+            .find(|entry| entry.id == id)
+            .cloned()
+            .ok_or_else(|| "that macro is no longer in the list".to_string())?;
+        let mut used = Vec::new();
+        share::each_step(&mut definition.steps, &mut |step| {
+            if let macros::Step::Replay { id, .. } = step {
+                used.push(id.clone());
+            }
+        });
+        let recordings = shared
+            .settings
+            .replay
+            .recordings
+            .iter()
+            .filter(|entry| used.contains(&entry.id))
+            .cloned()
+            .collect();
+        let mut pictures = std::collections::HashMap::new();
+        for image in macros::pictures(&definition.steps) {
+            if image.is_empty() {
+                continue;
+            }
+            // `preview` is the picture as a data URL; the file keeps the payload.
+            let url = pictures::preview(&app, &image)?;
+            let data = url.split_once(',').map(|(_, data)| data.to_string()).unwrap_or(url);
+            pictures.insert(image, data);
+        }
+        share::Bundle {
+            crossup_macro: 1,
+            definition,
+            pictures,
+            recordings,
+        }
+    };
+    let safe: String = bundle
+        .definition
+        .name
+        .chars()
+        .map(|c| if c.is_alphanumeric() || " -_".contains(c) { c } else { '_' })
+        .collect();
+    let Some(path) = app
+        .dialog()
+        .file()
+        .add_filter("Crossup macro", &["json"])
+        .set_file_name(format!("{safe}.crossup.json"))
+        .blocking_save_file()
+    else {
+        return Ok(());
+    };
+    let text = serde_json::to_string_pretty(&bundle).map_err(|error| error.to_string())?;
+    let path = path.into_path().map_err(|error| error.to_string())?;
+    std::fs::write(path, text).map_err(|error| format!("could not write the file: {error}"))
+}
+
+/// Add a macro from a file. It arrives switched off and without a shortcut, so
+/// nothing in somebody else's file runs before it has been read.
+#[tauri::command]
+async fn import_macro(app: AppHandle) -> Result<Option<String>, String> {
+    let Some(path) = app
+        .dialog()
+        .file()
+        .add_filter("Crossup macro", &["json"])
+        .blocking_pick_file()
+    else {
+        return Ok(None);
+    };
+    let path = path.into_path().map_err(|error| error.to_string())?;
+    let size = std::fs::metadata(&path)
+        .map_err(|error| format!("could not read the file: {error}"))?
+        .len();
+    if size > share::MAX_FILE {
+        return Err("that file is too large to be a macro".to_string());
+    }
+    let text = std::fs::read_to_string(&path).map_err(|error| format!("could not read the file: {error}"))?;
+    let mut bundle = share::parse(&text)?;
+    macros::validate(&bundle.definition)?;
+
+    let mut picture_ids = std::collections::HashMap::new();
+    for (old, data) in &bundle.pictures {
+        picture_ids.insert(old.clone(), pictures::save(&app, &share::decode(data)?)?);
+    }
+
+    let state = app.state::<SharedState>();
+    let mut shared = state.lock().unwrap();
+    let mut recording_ids = std::collections::HashMap::new();
+    for mut recording in std::mem::take(&mut bundle.recordings) {
+        let new = recording_id(&shared.settings);
+        recording_ids.insert(recording.id.clone(), new.clone());
+        recording.id = new;
+        shared.settings.replay.recordings.push(recording);
+    }
+    let mut definition = bundle.definition;
+    share::each_step(&mut definition.steps, &mut |step| {
+        share::remap(step, &picture_ids, &recording_ids)
+    });
+    definition.id = macro_id(&shared.settings);
+    definition.name = free_name(&shared.settings, &definition.name);
+    definition.hotkey = String::new();
+    definition.enabled = false;
+    let warning = if share::reaches_outside(&mut definition.steps) {
+        " It can start programs, use the clipboard, take screenshots or switch tools: read it first."
+    } else {
+        ""
+    };
+    let message = format!("Imported “{}”, switched off.{warning}", definition.name);
+    shared.settings.macros.push(definition);
+    save(&app, &shared);
+    Ok(Some(message))
 }
 
 #[tauri::command]
@@ -1105,6 +1357,19 @@ fn undo_delete(
         .take()
         .ok_or_else(|| "there is nothing left to take back".to_string())?;
     match undone {
+        Undo::Edit { recording } => {
+            let mut shared = state.lock().unwrap();
+            if let Some(entry) = shared
+                .settings
+                .replay
+                .recordings
+                .iter_mut()
+                .find(|entry| entry.id == recording.id)
+            {
+                *entry = recording;
+            }
+            save(&app, &shared);
+        }
         Undo::Recording {
             index,
             recording,
@@ -1512,6 +1777,15 @@ pub fn run() {
             replay::discard_recording,
             save_recording,
             delete_recording,
+            get_recording,
+            edit_recording,
+            convert_recording,
+            debug_macro,
+            debug_state,
+            debug_step,
+            debug_resume,
+            export_macro,
+            import_macro,
             undo_delete,
             select_recording,
             save_replay_options,

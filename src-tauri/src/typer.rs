@@ -26,6 +26,7 @@ use std::time::{Duration, Instant};
 use serde::{Deserialize, Serialize};
 use tauri::State;
 
+use crate::humanize::{self, Action};
 use crate::input;
 use crate::runtime::RuntimeState;
 
@@ -41,7 +42,7 @@ const MAX_CPS: f64 = 25.0;
 const MAX_TYPO: f64 = 0.25;
 /// The shortest stop a thinking pause can be, and the longest one the setting
 /// may ask for. The floor keeps a pause visible instead of a stutter.
-const THINK_MIN_SECS: f64 = 0.35;
+pub(crate) const THINK_MIN_SECS: f64 = 0.35;
 const MAX_THINK_SECS: f64 = 8.0;
 const DEFAULT_THINK_SECS: f64 = 2.5;
 /// How long a sentence may run before the typer stops inside it: the pause
@@ -64,6 +65,7 @@ pub const DEFAULT_HOTKEY: &str = "Control+Alt+T";
 const BACKSPACE: u16 = 0x0e;
 const TAB: u16 = 0x0f;
 const ENTER: u16 = 0x1c;
+const SHIFT: u16 = 0x2a;
 const CONTROL: u16 = 0x1d;
 const LEFT: u16 = 0x4b;
 const END: u16 = 0x4f;
@@ -107,6 +109,38 @@ pub struct TyperSettings {
     /// either side. Zero is a metronome; a fifth is a person losing the rhythm
     /// and finding it again, and a half is the ceiling the engine allows.
     pub pace_variation: f64,
+    /// How strongly the pair of letters sets the gap between them, 0 to 1.
+    pub pair_timing: f64,
+    /// How much common words are rushed and hard ones slowed, 0 to 1.
+    pub word_familiarity: f64,
+    /// The beat after a comma, colon or semicolon.
+    pub comma_pause_ms: u32,
+    /// The extra beat between paragraphs.
+    pub paragraph_pause_ms: u32,
+    /// How far quick spells and lulls swing the pace, 0 to 1.
+    pub burstiness: f64,
+    /// How much slower the end of a long draft is than its start, 0 to 0.5.
+    pub fatigue: f64,
+    /// How often each kind of mistake happens, as weights against each other.
+    pub typo_neighbour: u32,
+    pub typo_swap: u32,
+    pub typo_double: u32,
+    pub typo_skip: u32,
+    pub typo_shift: u32,
+    pub typo_row: u32,
+    /// Share of mistakes noticed a few letters late.
+    pub notice_late: f64,
+    /// Share of mistakes fixed by taking the whole word out.
+    pub word_delete: f64,
+    /// Share of words with a known stand-in that get the stand-in first.
+    pub second_thoughts: f64,
+    /// Press real keys, with Shift and a hold, instead of sending text packets.
+    pub real_keys: bool,
+    pub hold_ms: u32,
+    /// How far a hold may sit from `hold_ms`, 0 to 1.
+    pub hold_spread: f64,
+    /// Share of keys still down when the next one lands.
+    pub rollover: f64,
 }
 
 impl Default for TyperSettings {
@@ -124,6 +158,27 @@ impl Default for TyperSettings {
             think_in_long_sentence: true,
             typo_defer: false,
             pace_variation: DEFAULT_PACE_DRIFT,
+            // Everything below is off until asked for, so a typer set up
+            // before these existed goes on typing as it did.
+            pair_timing: 0.0,
+            word_familiarity: 0.0,
+            comma_pause_ms: 0,
+            paragraph_pause_ms: 0,
+            burstiness: 0.0,
+            fatigue: 0.0,
+            typo_neighbour: 10,
+            typo_swap: 0,
+            typo_double: 0,
+            typo_skip: 0,
+            typo_shift: 0,
+            typo_row: 0,
+            notice_late: 0.0,
+            word_delete: 0.0,
+            second_thoughts: 0.0,
+            real_keys: false,
+            hold_ms: 70,
+            hold_spread: 0.4,
+            rollover: 0.0,
         }
     }
 }
@@ -131,24 +186,36 @@ impl Default for TyperSettings {
 impl TyperSettings {
     /// The share of characters this run will mistype, kept inside what the
     /// engine can pace.
-    fn typo(&self) -> f64 {
+    pub(crate) fn typo_mix(&self) -> [u32; 6] {
+        [
+            self.typo_neighbour,
+            self.typo_swap,
+            self.typo_double,
+            self.typo_skip,
+            self.typo_shift,
+            self.typo_row,
+        ]
+        .map(|weight| weight.min(100))
+    }
+
+    pub(crate) fn typo(&self) -> f64 {
         self.typo_rate.clamp(0.0, MAX_TYPO)
     }
 
     /// The longest thinking pause this run may take, inside what still reads as
     /// a pause rather than a hang.
-    fn think_max(&self) -> f64 {
+    pub(crate) fn think_max(&self) -> f64 {
         self.think_max_secs.clamp(THINK_MIN_SECS, MAX_THINK_SECS)
     }
 
     /// How far this run's pace may wander either side of the asked one.
-    fn pace_variation(&self) -> f64 {
+    pub(crate) fn pace_variation(&self) -> f64 {
         self.pace_variation.clamp(0.0, MAX_PACE_DRIFT)
     }
 
     /// Whether this run stops between words at all: the master switch, and at
     /// least one place for the stops to land.
-    fn pausing(&self) -> bool {
+    pub(crate) fn pausing(&self) -> bool {
         self.think_pauses && (self.think_after_sentence || self.think_in_long_sentence)
     }
 
@@ -181,12 +248,12 @@ impl TyperSettings {
     /// Thinking comes out of a deadline's time rather than adding to it: a
     /// deadline promises the last keystroke lands on time, so the keystrokes
     /// get what the pauses leave.
-    fn cps(&self, chars: u32, words: u32, sentences: u32) -> (f64, bool) {
+    fn cps(&self, chars: u32, words: u32, sentences: u32, punctuation: f64) -> (f64, bool) {
         let resting = (self.wpm.clamp(5.0, 400.0) * CHARS_A_WORD) / 60.0;
         match self.deadline_secs {
             Some(secs) if chars > 0 => {
                 let thinking = self.thinking_secs(words, sentences);
-                let typing = (secs.max(1) as f64 - thinking).max(0.5);
+                let typing = (secs.max(1) as f64 - thinking - punctuation).max(0.5);
                 let asked = chars as f64 / typing;
                 (asked.clamp(0.5, MAX_CPS), asked > MAX_CPS)
             }
@@ -235,7 +302,11 @@ pub fn plan(text: &str, settings: &TyperSettings) -> TyperPlan {
     let chars = text.chars().count() as u32;
     let words = text.split_whitespace().count() as u32;
     let sentences = count_sentences(text);
-    let (cps, clamped) = settings.cps(chars, words, sentences);
+    let commas = text.matches([',', ';', ':']).count() as f64;
+    let paragraphs = text.matches("\n\n").count() as f64;
+    let punctuation_ms = commas * f64::from(settings.comma_pause_ms.min(5_000))
+        + paragraphs * f64::from(settings.paragraph_pause_ms.min(30_000));
+    let (cps, clamped) = settings.cps(chars, words, sentences, punctuation_ms / 1_000.0);
     let char_ms = 1_000.0 / cps;
     // A correction costs three keystrokes and two of its own gaps, so it is
     // worth more time than the character it stands in for.
@@ -258,7 +329,8 @@ pub fn plan(text: &str, settings: &TyperSettings) -> TyperPlan {
     } else {
         corrections * (char_ms * 4.5 + 235.0)
     };
-    let total_ms = (chars as f64 * char_ms + corrections_ms + thinking_ms).round();
+    let total_ms =
+        (chars as f64 * char_ms + corrections_ms + thinking_ms + punctuation_ms).round();
     TyperPlan {
         chars,
         words,
@@ -490,18 +562,18 @@ pub fn start(
 
     let characters: Vec<char> = text.chars().collect();
     let char_ms = 1_000.0 / estimate.cps;
-    let typo = settings.typo();
-    let think = settings.pausing().then(|| settings.think_max());
     // A deadline promises the last keystroke lands on time, so it keeps the
     // exact pace: a wandering one would land the run early or late.
-    let pace = if settings.deadline_secs.is_some() {
-        0.0
-    } else {
-        settings.pace_variation()
-    };
-    let after_sentence = settings.think_after_sentence;
-    let long_sentence = settings.think_in_long_sentence;
-    let defer = settings.typo_defer;
+    let actions = humanize::script(
+        &characters,
+        settings,
+        char_ms,
+        settings.deadline_secs.is_some(),
+        &mut Roll::seeded(),
+    );
+    let keys = settings
+        .real_keys
+        .then(|| (settings.hold_ms.clamp(5, 300), settings.hold_spread, settings.rollover));
     let countdown = settings.countdown_secs.min(30);
     let shared = Arc::clone(runtime);
     // The thread gets its own handle: the error arm below still needs the
@@ -511,19 +583,7 @@ pub fn start(
     std::thread::Builder::new()
         .name("crossup-typer".into())
         .spawn(move || {
-            let outcome = drive(
-                &characters,
-                char_ms,
-                pace,
-                typo,
-                defer,
-                think,
-                after_sentence,
-                long_sentence,
-                countdown,
-                &stop,
-                &counters,
-            );
+            let outcome = drive(&actions, keys, countdown, &stop, &counters);
             counters.set(outcome);
             shared.release(0, 0.0);
         })
@@ -536,18 +596,12 @@ pub fn start(
     Ok(())
 }
 
-/// The driver: count down, then one keystroke at a time.
+/// The driver: count down, then play the script one keystroke at a time.
 ///
 /// Returns the word the run ended on, which is what the tab shows.
 fn drive(
-    characters: &[char],
-    char_ms: f64,
-    pace: f64,
-    typo: f64,
-    defer: bool,
-    think: Option<f64>,
-    after_sentence: bool,
-    long_sentence: bool,
+    actions: &[Action],
+    keys: Option<(u32, f64, f64)>,
     countdown: u32,
     stop: &AtomicBool,
     progress: &Arc<Progress>,
@@ -589,154 +643,156 @@ fn drive(
     progress.begin_typing();
 
     let mut roll = Roll::seeded();
-    // Each word gets its own pace, a shade either side of the asked one, so a
-    // paragraph speeds up and eases off the way a person does. The share comes
-    // from the tab: zero keeps a metronome, a quarter is loose.
-    let mut drift = 1.0;
-    // Words typed since the last pause, and how many the next one waits for.
-    let mut words_since_pause = 0u32;
-    let mut next_gap = long_sentence_gap(&mut roll);
-    // The mistake the run left standing and means to come back for: where it
-    // sits in the draft, and how many sentence ends are still to pass first.
-    let mut deferred: Option<(usize, u32)> = None;
-    for (index, character) in characters.iter().enumerate() {
-        if index == 0 || characters[index - 1].is_whitespace() {
-            drift = drift_for(roll.next(), pace);
-        }
-        if stop.load(Ordering::Relaxed) {
-            return "stopped";
-        }
+    // Dropped on every way out, so no key is left down by a stop.
+    let mut board = Board::new(keys);
+    for action in actions {
         // A paused run holds its place: nothing is typed, and the stop flag is
         // still watched, so Stop works while paused.
         while progress.paused() {
+            board.release();
             if !wait(stop, 60.0) {
                 return "stopped";
             }
         }
-        if let Err(reason) = check() {
-            return reason;
+        if stop.load(Ordering::Relaxed) {
+            return "stopped";
         }
-        // A mistake left for later is typed and walked away from. Once the
-        // sentences it waits for have ended, the run rewinds to it without
-        // erasing anything, swaps the wrong letter for the right one and jumps
-        // home to carry on.
-        //
-        // A line break is a natural place to tidy up, and settling up here is
-        // also what keeps the rewind inside one line: no newline ever sits
-        // between the mistake and the caret.
-        if let Some((at, left)) = deferred {
-            if left == 0 || *character == '\n' {
-                if let Err(reason) = fix_word(characters, at, index, char_ms, &mut roll, stop, &check) {
-                    return reason;
-                }
-                deferred = None;
-            }
-        }
-        // A mistype fixed where it is made is a wrong letter or a short run of
-        // them, typed at the pace the rest of the word is going at, then noticed
-        // — a beat longer than a key gap — and erased one backspace at a time
-        // before the right letters go out again. One key swapped for another in
-        // an instant reads as a machine; a burst reads as a hand ahead of an eye.
-        let mut sent = false;
-        if character.is_alphanumeric() && roll.next() < typo {
-            if defer && deferred.is_none() {
-                let wrong = wrong_for(*character, roll.next());
-                if let Err(reason) = check() {
-                    return reason;
-                }
-                input::text(&wrong.to_string());
-                // One to three sentence ends from here before the run returns.
-                deferred = Some((index, 1 + ((roll.next() * 3.0) as u32).min(2)));
-                sent = true;
-            } else {
-                let burst = typo_burst(characters, index, roll.next());
-                for step in 0..burst {
-                    let wrong = wrong_for(characters[index + step], roll.next());
-                    if let Err(reason) = check() {
-                        return reason;
-                    }
-                    input::text(&wrong.to_string());
-                    if !wait(stop, char_ms * (0.85 + roll.next() * 0.45) * drift) {
-                        return "stopped";
-                    }
-                }
-                // The pause where the mistake registers.
-                if !wait(stop, char_ms * (0.8 + roll.next() * 1.2)) {
-                    return "stopped";
-                }
-                for _ in 0..burst {
-                    if let Err(reason) = check() {
-                        return reason;
-                    }
-                    tap(BACKSPACE);
-                    if !wait(stop, char_ms * (0.6 + roll.next() * 0.8)) {
-                        return "stopped";
-                    }
-                }
-                // A breath before the retype, so the correction is not one blur.
-                if !wait(stop, 150.0 + roll.next() * 170.0) {
-                    return "stopped";
-                }
-            }
-        }
-        if !sent {
+        if !matches!(action, Action::Wait(_) | Action::Think(_) | Action::Done) {
             if let Err(reason) = check() {
                 return reason;
             }
-            match character {
-                '\n' => tap(ENTER),
-                '\t' => tap(TAB),
-                other => input::text(&other.to_string()),
-            }
         }
-        progress.bump();
-        // A little spread either side of the word's pace, scaled by the same
-        // fluctuation: the same gap every time is what reads as a machine.
-        // A sentence end brings a deferred mistake one step closer; a decimal
-        // point does not, the same rule the planner counts sentences by.
-        if matches!(character, '.' | '!' | '?')
-            && characters.get(index + 1).map_or(true, |next| next.is_whitespace())
-        {
-            if let Some((_, left)) = deferred.as_mut() {
-                *left = left.saturating_sub(1);
-            }
-        }
-        let gap = char_ms * drift * (1.0 - pace + roll.next() * pace * 2.0);
-        if !wait(stop, gap) {
-            return "stopped";
-        }
-        // Pauses land after the space that ends a word, where a person stops:
-        // at a full stop, or after fifteen to thirty words of a sentence that
-        // has not ended yet. The pause is picked from the range the settings
-        // allow, and Stop still lands inside it.
-        if character.is_whitespace() {
-            if let Some(longest) = think {
-                let ended = index > 0 && matches!(characters[index - 1], '.' | '!' | '?');
-                words_since_pause += 1;
-                let due = (ended && after_sentence)
-                    || (!ended && long_sentence && words_since_pause >= next_gap);
-                if due {
-                    words_since_pause = 0;
-                    next_gap = long_sentence_gap(&mut roll);
-                    let held = THINK_MIN_SECS + roll.next() * (longest - THINK_MIN_SECS);
-                    progress.think(true);
-                    let alive = wait(stop, held * 1_000.0);
-                    progress.think(false);
-                    if !alive {
-                        return "stopped";
-                    }
+        match *action {
+            Action::Char(character) => {
+                if !board.character(character, &mut roll, stop) {
+                    return "stopped";
                 }
             }
-        }
-    }
-    // The draft ran out before the sentences that would have taken the run back
-    // to its last mistake, so it goes back now rather than leaving the text wrong.
-    if let Some((at, _)) = deferred {
-        if let Err(reason) = fix_word(characters, at, characters.len(), char_ms, &mut roll, stop, &check) {
-            return reason;
+            Action::Backspace => board.tap(BACKSPACE),
+            Action::WordBack => {
+                board.release();
+                input::chord(CONTROL, BACKSPACE);
+            }
+            Action::Left => board.tap(LEFT),
+            Action::Delete => board.tap(DELETE),
+            Action::End => {
+                board.release();
+                input::chord(CONTROL, END);
+            }
+            Action::Wait(ms) => {
+                if !board.wait(stop, ms) {
+                    return "stopped";
+                }
+            }
+            Action::Think(ms) => {
+                board.release();
+                progress.think(true);
+                let alive = wait(stop, ms);
+                progress.think(false);
+                if !alive {
+                    return "stopped";
+                }
+            }
+            Action::Done => progress.bump(),
         }
     }
     "done"
+}
+
+/// The keyboard as the run holds it: which key is still down, and how much of
+/// the next wait the last hold has already used.
+struct Board {
+    keys: Option<(u32, f64, f64)>,
+    down: Option<u16>,
+    spent: f64,
+}
+
+impl Board {
+    fn new(keys: Option<(u32, f64, f64)>) -> Self {
+        Self { keys, down: None, spent: 0.0 }
+    }
+
+    fn release(&mut self) {
+        if let Some(scan) = self.down.take() {
+            input::key(scan, false);
+        }
+    }
+
+    fn tap(&mut self, scan: u16) {
+        self.release();
+        tap(scan);
+    }
+
+    fn wait(&mut self, stop: &AtomicBool, ms: f64) -> bool {
+        let rest = (ms - self.spent).max(0.0);
+        self.spent = 0.0;
+        // A key is only carried into a gap too short to notice it being held.
+        if rest > 250.0 {
+            self.release();
+        }
+        wait(stop, rest)
+    }
+
+    fn character(&mut self, character: char, roll: &mut Roll, stop: &AtomicBool) -> bool {
+        let special = match character {
+            '\n' => Some(ENTER),
+            '\t' => Some(TAB),
+            _ => None,
+        };
+        let Some((hold, spread, rollover)) = self.keys else {
+            match special {
+                Some(scan) => tap(scan),
+                None => input::text(&character.to_string()),
+            }
+            return true;
+        };
+        let spread = spread.clamp(0.0, 1.0);
+        let held = f64::from(hold) * (1.0 - spread + roll.next() * spread * 2.0);
+        let stroke = match special {
+            Some(scan) => Some((scan, false)),
+            None => input::stroke(character),
+        };
+        // Not on this keyboard: the text packet still gets it there.
+        let Some((scan, shift)) = stroke else {
+            self.release();
+            input::text(&character.to_string());
+            return true;
+        };
+        if shift || self.down == Some(scan) {
+            self.release();
+        }
+        if shift {
+            input::key(SHIFT, true);
+        }
+        input::key(scan, true);
+        // The key before comes up just after this one goes down.
+        if self.down.is_some() {
+            let overlap = 10.0 + roll.next() * 25.0;
+            if !wait(stop, overlap) {
+                input::key(scan, false);
+                return false;
+            }
+            self.spent += overlap;
+            self.release();
+        }
+        if !shift && special.is_none() && roll.next() < rollover.clamp(0.0, 1.0) {
+            self.down = Some(scan);
+            return true;
+        }
+        let alive = wait(stop, held);
+        self.spent += held;
+        input::key(scan, false);
+        if shift {
+            input::key(SHIFT, false);
+        }
+        alive
+    }
+}
+
+impl Drop for Board {
+    fn drop(&mut self) {
+        self.release();
+    }
 }
 
 fn tap(scan: u16) {
@@ -764,7 +820,7 @@ fn wait(stop: &AtomicBool, ms: f64) -> bool {
 /// How far this word's pace sits from the asked one: the middle of the range at
 /// half a roll, the edges at zero and one. A share of zero keeps it at one,
 /// which is the metronome.
-fn drift_for(roll: f64, share: f64) -> f64 {
+pub(crate) fn drift_for(roll: f64, share: f64) -> f64 {
     if share <= 0.0 {
         return 1.0;
     }
@@ -778,62 +834,15 @@ fn long_sentence_gap_mid() -> f64 {
 }
 
 /// How many words the run waits before stopping inside a long sentence.
-fn long_sentence_gap(roll: &mut Roll) -> u32 {
+pub(crate) fn long_sentence_gap(roll: &mut Roll) -> u32 {
     let span = LONG_SENTENCE_MAX_WORDS - LONG_SENTENCE_MIN_WORDS + 1;
     LONG_SENTENCE_MIN_WORDS + ((roll.next() * span as f64) as u32).min(span - 1)
-}
-
-/// Go back over the line to a mistake, swap the letter, and jump home.
-///
-/// The text after the mistake is not touched: the caret rewinds one character at
-/// a time, deletes the wrong letter, types the right one and returns to the end,
-/// where the run carries on. Word jumps would be quicker, but how many presses
-/// reach a given word is a guess about the window's own idea of a word, and a
-/// run that guessed wrong landed somewhere else entirely. A character is a
-/// character in every editor, and the rewind is short because the run settles up
-/// before it starts a new line. Returns false when the run was stopped.
-fn fix_word(
-    characters: &[char],
-    at: usize,
-    typed: usize,
-    char_ms: f64,
-    roll: &mut Roll,
-    stop: &AtomicBool,
-    check: &impl Fn() -> Result<(), &'static str>,
-) -> Result<(), &'static str> {
-    for _ in 0..(typed - at) {
-        check()?;
-        tap(LEFT);
-        if !wait(stop, 14.0 + roll.next() * 12.0) {
-            return Err("stopped");
-        }
-    }
-    // The beat where the letter is read again.
-    if !wait(stop, 220.0 + roll.next() * 200.0) {
-        return Err("stopped");
-    }
-    // Delete, not Backspace: the caret stops in front of the wrong letter, so
-    // there is no off-by-one to get wrong.
-    check()?;
-    tap(DELETE);
-    if !wait(stop, char_ms * (0.6 + roll.next() * 0.4)) {
-        return Err("stopped");
-    }
-    check()?;
-    input::text(&characters[at].to_string());
-    if !wait(stop, char_ms * (0.6 + roll.next() * 0.4)) {
-        return Err("stopped");
-    }
-    // Home again, to where the run left off.
-    check()?;
-    input::chord(CONTROL, END);
-    wait(stop, 180.0 + roll.next() * 120.0).then_some(()).ok_or("stopped")
 }
 
 /// How many characters a mistype takes with it: usually one, sometimes two or
 /// three, and never more than the run of letters and digits that follows. The
 /// retyped characters go out through the ordinary path, at the ordinary pace.
-fn typo_burst(characters: &[char], index: usize, roll: f64) -> usize {
+pub(crate) fn typo_burst(characters: &[char], index: usize, roll: f64) -> usize {
     let wanted = if roll < 0.6 {
         1
     } else if roll < 0.9 {
@@ -852,7 +861,7 @@ fn typo_burst(characters: &[char], index: usize, roll: f64) -> usize {
 /// The wrong character to type for a mistype: a neighbour from the same row of
 /// the keyboard for a letter, the digit beside it for a number, another mark for
 /// punctuation.
-fn wrong_for(character: char, roll: f64) -> char {
+pub(crate) fn wrong_for(character: char, roll: f64) -> char {
     const ROWS: [&str; 3] = ["qwertyuiop", "asdfghjkl", "zxcvbnm"];
     let lower = character.to_ascii_lowercase();
     if let Some(row) = ROWS.iter().find(|row| row.contains(lower)) {
@@ -883,10 +892,10 @@ fn wrong_for(character: char, roll: f64) -> char {
 
 /// A cheap source of the "is this character mistyped" answer. Not a security
 /// decision, so xorshift seeded from the clock is plenty.
-struct Roll(u64);
+pub(crate) struct Roll(u64);
 
 impl Roll {
-    fn seeded() -> Self {
+    pub(crate) fn seeded() -> Self {
         let seed = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
             .map(|elapsed| elapsed.as_nanos() as u64)
@@ -895,7 +904,7 @@ impl Roll {
     }
 
     /// The next number in `0..1`.
-    fn next(&mut self) -> f64 {
+    pub(crate) fn next(&mut self) -> f64 {
         self.0 ^= self.0 << 13;
         self.0 ^= self.0 >> 7;
         self.0 ^= self.0 << 17;

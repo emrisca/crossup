@@ -14,6 +14,8 @@ import { Card, Line } from "./AutoClickerTab";
 import { Switch } from "./Dialogs";
 import { HotkeyField } from "./HotkeyField";
 import { NumberField } from "./NumberField";
+import { TyperProfile } from "./TyperProfile";
+import { activePreset, factory, PRESETS, type PresetName } from "./typerPresets";
 
 const SAMPLE =
   "We shipped the update on a Friday, which everyone says not to do. It broke the " +
@@ -117,6 +119,10 @@ export function TyperTab({
     }, 250);
     return () => window.clearTimeout(id);
   }, [draft]);
+
+  const [advanced, setAdvanced] = useState(false);
+  const [profiling, setProfiling] = useState(false);
+  const preset = activePreset(draft);
 
   const running = status?.status === "typing" || status?.status === "paused";
   const paused = status?.status === "paused";
@@ -241,11 +247,38 @@ export function TyperTab({
           </div>
         </Card>
 
-        <Card
-          title="How it types"
-
-        >
+        <Card title="Human typing">
+          <div className="hb__row-actions" style={{ marginTop: 0 }}>
+            <Button type="button" disabled={running} onClick={() => update(PRESETS.casual)}>
+              Mimic human typing
+            </Button>
+            {(Object.keys(PRESETS) as PresetName[]).map((name) => (
+              <Button variant="outline" type="button" key={name} disabled={running}
+                aria-pressed={preset === name}
+                style={preset === name ? { boxShadow: "inset 0 -3px 0 var(--accent)" } : undefined}
+                onClick={() => update(PRESETS[name])}
+              >
+                {name[0].toUpperCase() + name.slice(1)}
+              </Button>
+            ))}
+          </div>
+          <p className="hb__card-note">
+            {preset ? `Using the ${preset} preset.` : "Pick a preset, or fine-tune it under Advanced settings."}
+          </p>
+          <div className="hb__row-actions">
+            <Button variant="ghost" size="custom" type="button" className="hb__mini" aria-expanded={profiling}
+              disabled={running} onClick={() => setProfiling(!profiling)}>
+              Match my typing
+            </Button>
+            <Button variant="ghost" size="custom" type="button" className="hb__mini" aria-expanded={advanced}
+              onClick={() => setAdvanced(!advanced)}>
+              {advanced ? "Hide advanced settings" : "Advanced settings"}
+            </Button>
+          </div>
+          {profiling && <TyperProfile onApply={update} />}
+          {advanced && (
           <div className="hb__rows">
+            <Heading>Speed and rhythm</Heading>
             <Line label="Pace" note="Words a minute, at five characters to the word.">
               <input
                 className="hb__range"
@@ -281,6 +314,43 @@ export function TyperTab({
               <span className="hb__readout">{Math.round(draft.paceVariation * 100)}%</span>
             </Line>
 
+            <Line label="Letter pairs" note="Common pairs come out quicker, awkward reaches slower.">
+              <input className="hb__range" type="range" min={0} max={100} step={5}
+                value={Math.round(draft.pairTiming * 100)} disabled={running || draft.deadlineSecs !== null} aria-label="Letter pairs"
+                onChange={(event) => update({ pairTiming: Number(event.target.value) / 100 })} />
+              <span className="hb__readout">{Math.round(draft.pairTiming * 100)}%</span>
+            </Line>
+            <Line label="Word familiarity" note="Rush common words, slow on long ones and numbers.">
+              <input className="hb__range" type="range" min={0} max={100} step={5}
+                value={Math.round(draft.wordFamiliarity * 100)} disabled={running || draft.deadlineSecs !== null} aria-label="Word familiarity"
+                onChange={(event) => update({ wordFamiliarity: Number(event.target.value) / 100 })} />
+              <span className="hb__readout">{Math.round(draft.wordFamiliarity * 100)}%</span>
+            </Line>
+            <Line label="Bursts and lulls">
+              <input className="hb__range" type="range" min={0} max={100} step={5}
+                value={Math.round(draft.burstiness * 100)} disabled={running || draft.deadlineSecs !== null} aria-label="Bursts and lulls"
+                onChange={(event) => update({ burstiness: Number(event.target.value) / 100 })} />
+              <span className="hb__readout">{Math.round(draft.burstiness * 100)}%</span>
+            </Line>
+            <Line label="Fatigue" note="How much it slows over a long text.">
+              <input className="hb__range" type="range" min={0} max={50} step={1}
+                value={Math.round(draft.fatigue * 100)} disabled={running || draft.deadlineSecs !== null} aria-label="Fatigue"
+                onChange={(event) => update({ fatigue: Number(event.target.value) / 100 })} />
+              <span className="hb__readout">{Math.round(draft.fatigue * 100)}%</span>
+            </Line>
+            <Line label="Comma pause">
+              <input className="hb__range" type="range" min={0} max={1500} step={20}
+                value={draft.commaPauseMs} disabled={running} aria-label="Comma pause"
+                onChange={(event) => update({ commaPauseMs: Number(event.target.value) })} />
+              <span className="hb__readout">{draft.commaPauseMs} ms</span>
+            </Line>
+            <Line label="Paragraph pause">
+              <input className="hb__range" type="range" min={0} max={10000} step={100}
+                value={draft.paragraphPauseMs} disabled={running} aria-label="Paragraph pause"
+                onChange={(event) => update({ paragraphPauseMs: Number(event.target.value) })} />
+              <span className="hb__readout">{draft.paragraphPauseMs} ms</span>
+            </Line>
+            <Heading>Mistakes</Heading>
             <Line
               label="Typo rate"
               note="How many characters are mistyped, then fixed."
@@ -311,6 +381,61 @@ export function TyperTab({
               />
             </Line>
 
+            <Line label="Nearby key" note="These six weigh the kinds of mistake against each other.">
+              <input className="hb__range" type="range" min={0} max={10} step={1}
+                value={draft.typoNeighbour} disabled={running || draft.typoRate === 0} aria-label="Nearby key"
+                onChange={(event) => update({ typoNeighbour: Number(event.target.value) })} />
+              <span className="hb__readout">{draft.typoNeighbour}</span>
+            </Line>
+            <Line label="Swapped letters">
+              <input className="hb__range" type="range" min={0} max={10} step={1}
+                value={draft.typoSwap} disabled={running || draft.typoRate === 0} aria-label="Swapped letters"
+                onChange={(event) => update({ typoSwap: Number(event.target.value) })} />
+              <span className="hb__readout">{draft.typoSwap}</span>
+            </Line>
+            <Line label="Doubled letter">
+              <input className="hb__range" type="range" min={0} max={10} step={1}
+                value={draft.typoDouble} disabled={running || draft.typoRate === 0} aria-label="Doubled letter"
+                onChange={(event) => update({ typoDouble: Number(event.target.value) })} />
+              <span className="hb__readout">{draft.typoDouble}</span>
+            </Line>
+            <Line label="Missed letter">
+              <input className="hb__range" type="range" min={0} max={10} step={1}
+                value={draft.typoSkip} disabled={running || draft.typoRate === 0} aria-label="Missed letter"
+                onChange={(event) => update({ typoSkip: Number(event.target.value) })} />
+              <span className="hb__readout">{draft.typoSkip}</span>
+            </Line>
+            <Line label="Late Shift">
+              <input className="hb__range" type="range" min={0} max={10} step={1}
+                value={draft.typoShift} disabled={running || draft.typoRate === 0} aria-label="Late Shift"
+                onChange={(event) => update({ typoShift: Number(event.target.value) })} />
+              <span className="hb__readout">{draft.typoShift}</span>
+            </Line>
+            <Line label="Row above or below">
+              <input className="hb__range" type="range" min={0} max={10} step={1}
+                value={draft.typoRow} disabled={running || draft.typoRate === 0} aria-label="Row above or below"
+                onChange={(event) => update({ typoRow: Number(event.target.value) })} />
+              <span className="hb__readout">{draft.typoRow}</span>
+            </Line>
+            <Line label="Noticed late" note="A few more letters go out before the fix.">
+              <input className="hb__range" type="range" min={0} max={100} step={5}
+                value={Math.round(draft.noticeLate * 100)} disabled={running || draft.typoRate === 0} aria-label="Noticed late"
+                onChange={(event) => update({ noticeLate: Number(event.target.value) / 100 })} />
+              <span className="hb__readout">{Math.round(draft.noticeLate * 100)}%</span>
+            </Line>
+            <Line label="Delete the whole word" note="Ctrl+Backspace for some fixes.">
+              <input className="hb__range" type="range" min={0} max={100} step={5}
+                value={Math.round(draft.wordDelete * 100)} disabled={running || draft.typoRate === 0} aria-label="Delete the whole word"
+                onChange={(event) => update({ wordDelete: Number(event.target.value) / 100 })} />
+              <span className="hb__readout">{Math.round(draft.wordDelete * 100)}%</span>
+            </Line>
+            <Line label="Second thoughts" note="Types another word first, then changes it. English, from a short built-in list.">
+              <input className="hb__range" type="range" min={0} max={30} step={1}
+                value={Math.round(draft.secondThoughts * 100)} disabled={running} aria-label="Second thoughts"
+                onChange={(event) => update({ secondThoughts: Number(event.target.value) / 100 })} />
+              <span className="hb__readout">{Math.round(draft.secondThoughts * 100)}%</span>
+            </Line>
+            <Heading>Pauses and timing</Heading>
             <Line
               label="Thinking pauses"
 
@@ -391,7 +516,31 @@ export function TyperTab({
               />
               <span className="hb__field-label">seconds</span>
             </Line>
+            <Heading>Key presses</Heading>
+            <Line label="Real key presses" note="Uses your keyboard layout, with Shift. Symbols it lacks are sent as text.">
+              <Switch checked={draft.realKeys} label="Real key presses" disabled={running}
+                onChange={(realKeys) => update({ realKeys })} />
+            </Line>
+            <Line label="Key hold">
+              <input className="hb__range" type="range" min={20} max={200} step={5}
+                value={draft.holdMs} disabled={running || !draft.realKeys} aria-label="Key hold"
+                onChange={(event) => update({ holdMs: Number(event.target.value) })} />
+              <span className="hb__readout">{draft.holdMs} ms</span>
+            </Line>
+            <Line label="Hold variation">
+              <input className="hb__range" type="range" min={0} max={100} step={5}
+                value={Math.round(draft.holdSpread * 100)} disabled={running || !draft.realKeys} aria-label="Hold variation"
+                onChange={(event) => update({ holdSpread: Number(event.target.value) / 100 })} />
+              <span className="hb__readout">{Math.round(draft.holdSpread * 100)}%</span>
+            </Line>
+            <Line label="Overlapping keys" note="The next key lands before the last is up.">
+              <input className="hb__range" type="range" min={0} max={80} step={5}
+                value={Math.round(draft.rollover * 100)} disabled={running || !draft.realKeys} aria-label="Overlapping keys"
+                onChange={(event) => update({ rollover: Number(event.target.value) / 100 })} />
+              <span className="hb__readout">{Math.round(draft.rollover * 100)}%</span>
+            </Line>
           </div>
+          )}
           {plan?.clamped && (
             <p className="hb__warn">
               That deadline needs more than {pace(plan.cps)}. The typer uses its fastest
@@ -466,26 +615,18 @@ export function TyperTab({
                 <Button variant="ghost" size="custom"
           type="button"
           className="hb__mini hb__mini--wide"
-          onClick={() =>
-            update({
-              wpm: 65,
-              typoRate: 0.04,
-              typoDefer: false,
-              deadlineSecs: null,
-              countdownSecs: 3,
-              thinkPauses: true,
-              thinkMaxSecs: 2.5,
-              thinkAfterSentence: true,
-              thinkInLongSentence: true,
-              paceVariation: 0.2,
-            })
-          }
+          disabled={running}
+          onClick={() => update(factory(draft))}
         >
           Reset the typer to its defaults
         </Button>
       </aside>
     </div>
   );
+}
+
+function Heading({ children }: { children: string }) {
+  return <h3 className="hb__card-title" style={{ margin: "14px 0 2px" }}>{children}</h3>;
 }
 
 function Stat({ value, label }: { value: string; label: string }) {

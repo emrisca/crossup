@@ -1376,6 +1376,10 @@ fn wait_for_picture(
 
 /// Everything the interpreter needs from the operating system.
 pub trait Runner {
+    /// A block is about to run, named by its place in the tree. False stops.
+    fn enter(&mut self, _path: &str, _stop: &AtomicBool) -> bool {
+        true
+    }
     fn tap_key(&mut self, scan: u16, shift: bool);
     fn key(&mut self, scan: u16, down: bool, shift: bool);
     /// Press or release a mouse button and leave it that way. Used by the `down`
@@ -1507,7 +1511,7 @@ fn play_with(
         chain,
     };
 
-    match walk(steps, runner, &stop, &mut state, &mut held, 0) {
+    match walk(steps, runner, &stop, &mut state, &mut held, 0, "") {
         Flow::Done => {}
         Flow::Stopped(reason) => state.reason = reason,
     }
@@ -1623,12 +1627,13 @@ fn walk(
     state: &mut State,
     held: &mut Presses,
     depth: usize,
+    prefix: &str,
 ) -> Flow {
     if depth > MAX_DEPTH {
         return Flow::Stopped(format!("nesting deeper than {MAX_DEPTH} levels"));
     }
 
-    for step in steps {
+    for (index, step) in steps.iter().enumerate() {
         if stop.load(Ordering::Relaxed) {
             return Flow::Stopped("Stopped".to_string());
         }
@@ -1638,6 +1643,14 @@ fn walk(
                 state.actions
             ));
         }
+
+        let path = format!("{prefix}{index}");
+        // A note runs nothing, so there is nothing to stop on.
+        if !matches!(step, Step::Note { .. }) && !runner.enter(&path, stop) {
+            return Flow::Stopped("Stopped".to_string());
+        }
+        // Where this block's children sit, for the ones that have any.
+        let inside = format!("{path}.");
 
         match step {
             Step::Key {
@@ -1838,7 +1851,8 @@ fn walk(
                 state.actions += 1;
                 let taken = holds(condition, runner);
                 let branch = if taken { steps } else { otherwise };
-                match walk(branch, runner, stop, state, held, depth + 1) {
+                let arm = format!("{inside}{}.", if taken { "then" } else { "else" });
+                match walk(branch, runner, stop, state, held, depth + 1, &arm) {
                     Flow::Done => {}
                     Flow::Stopped(reason) => return Flow::Stopped(reason),
                 }
@@ -1847,7 +1861,7 @@ fn walk(
                 // Clamped rather than rejected: a run is not the place to
                 // discover a bad number, and [`validate`] refuses them anyway.
                 for _ in 0..(*times).clamp(1, MAX_TIMES) {
-                    match walk(steps, runner, stop, state, held, depth + 1) {
+                    match walk(steps, runner, stop, state, held, depth + 1, &inside) {
                         Flow::Done => {}
                         Flow::Stopped(reason) => return Flow::Stopped(reason),
                     }
@@ -1906,7 +1920,7 @@ fn walk(
                         }
                         continue;
                     }
-                    match walk(steps, runner, stop, state, held, depth + 1) {
+                    match walk(steps, runner, stop, state, held, depth + 1, &inside) {
                         Flow::Done => {}
                         Flow::Stopped(reason) => return Flow::Stopped(reason),
                     }
@@ -2026,7 +2040,7 @@ fn walk(
                             deadline.as_secs_f32()
                         ));
                     }
-                    match walk(steps, runner, stop, state, held, depth + 1) {
+                    match walk(steps, runner, stop, state, held, depth + 1, &inside) {
                         Flow::Done => {}
                         Flow::Stopped(reason) => return Flow::Stopped(reason),
                     }
@@ -2127,15 +2141,33 @@ pub struct WindowsRunner {
     /// moment it is needed rather than copied when the run started: a macro
     /// edited mid-run should be seen, not run from a stale copy.
     settings: SharedState,
+    /// Whether the blocks running now are the ones on screen, to be traced.
+    traced: bool,
 }
 
 impl WindowsRunner {
     pub fn new(app: AppHandle, settings: SharedState) -> Self {
-        Self { app, settings }
+        Self {
+            app,
+            settings,
+            traced: false,
+        }
+    }
+}
+
+impl WindowsRunner {
+    /// Report each block to the debugger.
+    pub fn traced(mut self) -> Self {
+        self.traced = true;
+        self
     }
 }
 
 impl Runner for WindowsRunner {
+    fn enter(&mut self, path: &str, stop: &AtomicBool) -> bool {
+        !self.traced || crate::debug::enter(path, stop)
+    }
+
     fn tap_key(&mut self, scan: u16, shift: bool) {
         if shift {
             crate::input::key(0x2A, true);
@@ -2308,7 +2340,10 @@ impl Runner for WindowsRunner {
         };
         let mut next = chain.to_vec();
         next.push(id.to_string());
+        // A called macro's blocks are not the ones on screen.
+        let traced = std::mem::replace(&mut self.traced, false);
         let report = play_nested(&steps, self, Arc::clone(stop), next);
+        self.traced = traced;
         if report.stop_reason != "Ran to the end" {
             return Err(report.stop_reason);
         }

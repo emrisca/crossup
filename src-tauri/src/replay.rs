@@ -33,6 +33,7 @@ use crate::config::Settings;
 use crate::hook::SharedState;
 use crate::input::{self, MouseButton};
 use crate::keys;
+use crate::macros::{PressMode, Step};
 use crate::runtime::RuntimeState;
 
 /// The name a replay is reported under in `activity`.
@@ -157,6 +158,314 @@ impl Default for ReplaySettings {
             repeat: None,
             speed: 1.0,
         }
+    }
+}
+
+// ── editing ────────────────────────────────────────────────────────
+
+/// One change to a saved recording.
+#[derive(Deserialize, Clone, Copy, Debug)]
+#[serde(tag = "kind", rename_all = "camelCase")]
+pub enum Edit {
+    /// Keep only what happened between these two times.
+    Trim { from: u32, to: u32 },
+    /// Change the recorded pace itself: 2 makes it twice as fast.
+    Speed { factor: f64 },
+    /// Set the wait before one action, counted from the action before it.
+    Gap { index: usize, ms: u32 },
+    /// Shorten every pause longer than this.
+    CapGaps { ms: u32 },
+}
+
+fn set_time(event: &mut Event, time: u32) {
+    match event {
+        Event::Move { t, .. }
+        | Event::Button { t, .. }
+        | Event::Wheel { t, .. }
+        | Event::Key { t, .. } => *t = time,
+    }
+}
+
+/// Keys and buttons must still pair up after a cut: a release with no press is
+/// dropped, and anything left held is let go at the end.
+fn balance(events: Vec<Event>) -> Vec<Event> {
+    let mut keys: Vec<u16> = Vec::new();
+    let mut buttons: Vec<(String, i32, i32)> = Vec::new();
+    let mut kept = Vec::with_capacity(events.len());
+    for event in events {
+        match &event {
+            Event::Key { scan, down: true, .. } => {
+                if !keys.contains(scan) {
+                    keys.push(*scan);
+                }
+            }
+            Event::Key { scan, down: false, .. } => {
+                let Some(at) = keys.iter().position(|held| held == scan) else {
+                    continue;
+                };
+                keys.remove(at);
+            }
+            Event::Button { button, down: true, x, y, .. } => {
+                buttons.push((button.clone(), *x, *y));
+            }
+            Event::Button { button, down: false, .. } => {
+                let Some(at) = buttons.iter().position(|held| &held.0 == button) else {
+                    continue;
+                };
+                buttons.remove(at);
+            }
+            _ => {}
+        }
+        kept.push(event);
+    }
+    let end = kept.last().map(event_time).unwrap_or(0);
+    for (button, x, y) in buttons {
+        kept.push(Event::Button { t: end, x, y, button, down: false });
+    }
+    for scan in keys {
+        kept.push(Event::Key { t: end, scan, down: false });
+    }
+    kept
+}
+
+/// The recording with one change made to it.
+pub fn edited(events: &[Event], edit: Edit) -> Result<Vec<Event>, String> {
+    let mut out: Vec<Event> = events.to_vec();
+    match edit {
+        Edit::Trim { from, to } => {
+            out.retain(|event| (from..=to).contains(&event_time(event)));
+            for event in &mut out {
+                let time = event_time(event) - from;
+                set_time(event, time);
+            }
+            out = balance(out);
+        }
+        Edit::Speed { factor } => {
+            if !factor.is_finite() || !(0.1..=10.0).contains(&factor) {
+                return Err("that speed is out of range".to_string());
+            }
+            for event in &mut out {
+                let time = (f64::from(event_time(event)) / factor).round() as u32;
+                set_time(event, time);
+            }
+        }
+        Edit::Gap { index, ms } => {
+            if index >= out.len() {
+                return Err("that action is no longer there".to_string());
+            }
+            // Measured from the last thing that was not just the mouse moving,
+            // and the moves in between are squeezed or stretched to fit.
+            let previous = out[..index]
+                .iter()
+                .rposition(|event| !matches!(event, Event::Move { .. }));
+            let start = previous.map(|at| event_time(&out[at])).unwrap_or(0);
+            let end = event_time(&out[index]);
+            let old = end.saturating_sub(start);
+            let new_end = start.saturating_add(ms.min(3_600_000));
+            for (at, event) in out.iter_mut().enumerate() {
+                let time = event_time(event);
+                if at >= index {
+                    set_time(event, new_end.saturating_add(time.saturating_sub(end)));
+                } else if previous.map_or(true, |p| at > p) && old > 0 {
+                    let part = f64::from(time.saturating_sub(start)) / f64::from(old);
+                    set_time(event, start + (part * f64::from(new_end - start)).round() as u32);
+                }
+            }
+        }
+        Edit::CapGaps { ms } => {
+            let (mut before, mut now) = (0u32, 0u32);
+            for event in &mut out {
+                let time = event_time(event);
+                now = now.saturating_add(time.saturating_sub(before).min(ms));
+                before = time;
+                set_time(event, now);
+            }
+        }
+    }
+    if out.is_empty() {
+        return Err("that would leave nothing in the recording".to_string());
+    }
+    Ok(out)
+}
+
+// ── converting to a macro ──────────────────────────────────────────
+
+/// Past this the builder is no longer something a person can read or scroll.
+const MAX_BLOCKS: usize = 1_500;
+/// Pauses shorter than this are not worth a block of their own.
+const MIN_PAUSE_MS: u32 = 5;
+/// A press shorter than this is a tap.
+const TAP_MS: u32 = 30;
+/// One move block follows at most this much of a path, so curves survive.
+const MOVE_SPAN_MS: u32 = 100;
+
+/// A recording written out as macro blocks.
+pub fn to_steps(events: &[Event]) -> Result<Vec<Step>, String> {
+    let mut steps = Vec::new();
+    let mut now = 0u32;
+    let mut cursor: Option<(i32, i32)> = None;
+    let mut keys: Vec<u16> = Vec::new();
+    let mut at = 0;
+
+    fn pause(steps: &mut Vec<Step>, now: &mut u32, until: u32) {
+        let ms = until.saturating_sub(*now);
+        if ms >= MIN_PAUSE_MS {
+            steps.push(Step::Delay { ms: ms.min(3_600_000) });
+            *now = until;
+        }
+    }
+    let jump = |steps: &mut Vec<Step>, cursor: &mut Option<(i32, i32)>, x: i32, y: i32| {
+        if *cursor != Some((x, y)) {
+            steps.push(Step::Move { x, y, relative: false, duration_ms: 0 });
+            *cursor = Some((x, y));
+        }
+    };
+
+    while at < events.len() {
+        let event = &events[at];
+        let time = event_time(event);
+        match event {
+            Event::Move { .. } => {
+                pause(&mut steps, &mut now, time);
+                let mut last = at;
+                while let Some(Event::Move { t, .. }) = events.get(last + 1) {
+                    if *t - time > MOVE_SPAN_MS {
+                        break;
+                    }
+                    last += 1;
+                }
+                if let Event::Move { t, x, y } = events[last] {
+                    steps.push(Step::Move {
+                        x,
+                        y,
+                        relative: false,
+                        duration_ms: t.saturating_sub(now),
+                    });
+                    cursor = Some((x, y));
+                    now = t.max(now);
+                }
+                at = last;
+            }
+            Event::Key { scan, down: true, .. } => {
+                // Windows repeats a held key; the first press is the one.
+                if !keys.contains(scan) {
+                    pause(&mut steps, &mut now, time);
+                    match events.get(at + 1) {
+                        Some(Event::Key { t, scan: next, down: false }) if next == scan => {
+                            let held = t.saturating_sub(time);
+                            let mode = if held < TAP_MS { PressMode::Tap } else { PressMode::Hold };
+                            steps.push(Step::Key { scan: *scan, mode, hold_ms: held.min(60_000), shift: false });
+                            now = now.max(*t);
+                            at += 1;
+                        }
+                        _ => {
+                            steps.push(Step::Key { scan: *scan, mode: PressMode::Down, hold_ms: 0, shift: false });
+                            keys.push(*scan);
+                        }
+                    }
+                }
+            }
+            Event::Key { scan, down: false, .. } => {
+                pause(&mut steps, &mut now, time);
+                keys.retain(|held| held != scan);
+                steps.push(Step::Key { scan: *scan, mode: PressMode::Up, hold_ms: 0, shift: false });
+            }
+            Event::Button { x, y, button, down, .. } => {
+                if let Some(pressed) = mouse_button(button) {
+                    pause(&mut steps, &mut now, time);
+                    jump(&mut steps, &mut cursor, *x, *y);
+                    let release = match events.get(at + 1) {
+                        Some(Event::Button { t, button: next, down: false, x: rx, y: ry })
+                            if *down && next == button && (rx, ry) == (x, y) =>
+                        {
+                            Some(*t)
+                        }
+                        _ => None,
+                    };
+                    let (mode, hold_ms) = match release {
+                        Some(t) => {
+                            let held = t.saturating_sub(time);
+                            now = now.max(t);
+                            at += 1;
+                            if held < TAP_MS {
+                                (PressMode::Tap, 0)
+                            } else {
+                                (PressMode::Hold, held.min(60_000))
+                            }
+                        }
+                        None if *down => (PressMode::Down, 0),
+                        None => (PressMode::Up, 0),
+                    };
+                    steps.push(Step::Click {
+                        button: pressed,
+                        mode,
+                        count: 1,
+                        hold_ms,
+                        x: 0,
+                        y: 0,
+                        relative: true,
+                        duration_ms: 0,
+                    });
+                }
+            }
+            Event::Wheel { x, y, amount, .. } => {
+                pause(&mut steps, &mut now, time);
+                jump(&mut steps, &mut cursor, *x, *y);
+                steps.push(Step::Scroll { amount: *amount });
+            }
+        }
+        at += 1;
+        if steps.len() > MAX_BLOCKS {
+            return Err(format!(
+                "that recording would make more than {MAX_BLOCKS} blocks — trim it first"
+            ));
+        }
+    }
+    Ok(steps)
+}
+
+#[cfg(test)]
+mod edit_tests {
+    use super::*;
+
+    fn key(t: u32, down: bool) -> Event {
+        Event::Key { t, scan: 30, down }
+    }
+
+    fn times(events: &[Event]) -> Vec<u32> {
+        events.iter().map(event_time).collect()
+    }
+
+    #[test]
+    fn a_trim_keeps_presses_and_releases_paired() {
+        let events = [key(0, true), key(100, false), key(200, true), key(900, false)];
+        let cut = edited(&events, Edit::Trim { from: 50, to: 500 }).unwrap();
+        assert_eq!(cut, vec![key(150, true), key(150, false)]);
+        assert!(edited(&events, Edit::Trim { from: 2_000, to: 3_000 }).is_err());
+    }
+
+    #[test]
+    fn pauses_can_be_scaled_set_and_capped() {
+        let events = [key(0, true), Event::Move { t: 500, x: 1, y: 1 }, key(1_000, false), key(3_000, true)];
+        assert_eq!(times(&edited(&events, Edit::Speed { factor: 2.0 }).unwrap()), [0, 250, 500, 1_500]);
+        assert_eq!(times(&edited(&events, Edit::Gap { index: 2, ms: 200 }).unwrap()), [0, 100, 200, 2_200]);
+        assert_eq!(times(&edited(&events, Edit::CapGaps { ms: 100 }).unwrap()), [0, 100, 200, 300]);
+    }
+
+    #[test]
+    fn a_recording_becomes_blocks_with_its_pauses() {
+        let events = [
+            key(0, true),
+            key(80, false),
+            Event::Button { t: 580, x: 5, y: 6, button: "left".into(), down: true },
+            Event::Button { t: 590, x: 5, y: 6, button: "left".into(), down: false },
+        ];
+        let steps = to_steps(&events).unwrap();
+        assert_eq!(steps.len(), 4, "{steps:?}");
+        assert!(matches!(steps[0], Step::Key { mode: PressMode::Hold, hold_ms: 80, .. }));
+        assert_eq!(steps[1], Step::Delay { ms: 500 });
+        assert!(matches!(steps[2], Step::Move { x: 5, y: 6, .. }));
+        assert!(matches!(steps[3], Step::Click { mode: PressMode::Tap, .. }));
     }
 }
 

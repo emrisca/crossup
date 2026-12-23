@@ -233,6 +233,16 @@ pub fn start_macro(
     app: &AppHandle,
     definition: &Macro,
 ) -> Result<(), String> {
+    start_macro_stepping(runtime, app, definition, false)
+}
+
+/// The same, pausing before each block when `stepping`.
+pub fn start_macro_stepping(
+    runtime: &Arc<Runtime>,
+    app: &AppHandle,
+    definition: &Macro,
+    stepping: bool,
+) -> Result<(), String> {
     macros::validate(definition)?;
     if !definition.enabled {
         return Err(format!("“{}” is switched off", definition.name));
@@ -240,6 +250,7 @@ pub fn start_macro(
     let stop = runtime.claim(&definition.name)?;
 
     runtime.state.lock().unwrap().last_macro = None;
+    crate::debug::reset(stepping);
 
     let steps = definition.steps.clone();
     let name = definition.name.clone();
@@ -251,8 +262,9 @@ pub fn start_macro(
             // The list a called macro or a recording is looked up in, read from
             // the app rather than threaded through every caller of start_macro.
             let settings = app.state::<SharedState>().inner().clone();
-            let mut runner = WindowsRunner::new(app, settings);
+            let mut runner = WindowsRunner::new(app, settings).traced();
             let report = macros::play(&steps, &mut runner, Arc::clone(&stop));
+            crate::debug::reset(false);
             shared.state.lock().unwrap().last_macro = Some(Report {
                 stop_reason: format!("{name}: {}", report.stop_reason),
                 actions: report.actions,
