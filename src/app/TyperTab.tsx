@@ -14,7 +14,6 @@ import { Card, Line } from "./AutoClickerTab";
 import { Switch } from "./Dialogs";
 import { HotkeyField } from "./HotkeyField";
 import { NumberField } from "./NumberField";
-import { TyperProfile } from "./TyperProfile";
 import { activePreset, factory, PRESETS, type PresetName } from "./typerPresets";
 
 const SAMPLE =
@@ -121,7 +120,6 @@ export function TyperTab({
   }, [draft]);
 
   const [advanced, setAdvanced] = useState(false);
-  const [profiling, setProfiling] = useState(false);
   const preset = activePreset(draft);
 
   const running = status?.status === "typing" || status?.status === "paused";
@@ -249,9 +247,6 @@ export function TyperTab({
 
         <Card title="Human typing">
           <div className="hb__row-actions" style={{ marginTop: 0 }}>
-            <Button type="button" disabled={running} onClick={() => update(PRESETS.casual)}>
-              Mimic human typing
-            </Button>
             {(Object.keys(PRESETS) as PresetName[]).map((name) => (
               <Button variant="outline" type="button" key={name} disabled={running}
                 aria-pressed={preset === name}
@@ -266,16 +261,11 @@ export function TyperTab({
             {preset ? `Using the ${preset} preset.` : "Pick a preset, or fine-tune it under Advanced settings."}
           </p>
           <div className="hb__row-actions">
-            <Button variant="ghost" size="custom" type="button" className="hb__mini" aria-expanded={profiling}
-              disabled={running} onClick={() => setProfiling(!profiling)}>
-              Match my typing
-            </Button>
             <Button variant="ghost" size="custom" type="button" className="hb__mini" aria-expanded={advanced}
               onClick={() => setAdvanced(!advanced)}>
               {advanced ? "Hide advanced settings" : "Advanced settings"}
             </Button>
           </div>
-          {profiling && <TyperProfile onApply={update} />}
           {advanced && (
           <div className="hb__rows">
             <Heading>Speed and rhythm</Heading>

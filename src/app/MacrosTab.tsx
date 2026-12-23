@@ -97,6 +97,10 @@ const isAncestor = (path: Path, other: Path) =>
 
 const keyAt = (path: Path) => path.join(".");
 
+/** The blocks that run a single list of children over and over. */
+const isLoop = (step: Step): step is Extract<Step, { kind: "repeat" | "repeatFor" | "while" }> =>
+  step.kind === "repeat" || step.kind === "repeatFor" || step.kind === "while";
+
 /** Rewrite the list of blocks the path at `parent` points into. */
 function withChildren(
   steps: Step[],
@@ -109,7 +113,7 @@ function withChildren(
   return steps.map((entry, at) => {
     if (at !== head) return entry;
     const [arm, ...tail] = rest;
-    if (entry.kind === "repeat" || entry.kind === "while") {
+    if (isLoop(entry)) {
       return { ...entry, steps: withChildren(entry.steps, rest, change) };
     }
     if (entry.kind === "if") {
@@ -131,7 +135,7 @@ function pickStep(steps: Step[], path: Path): Step | undefined {
   const step = steps[head];
   if (!step) return undefined;
   if (rest.length === 0) return step;
-  if (step.kind === "repeat" || step.kind === "while") return pickStep(step.steps, rest);
+  if (isLoop(step)) return pickStep(step.steps, rest);
   if (step.kind === "if") {
     const [arm, ...tail] = rest;
     if (arm === "then") return pickStep(step.steps, tail);
@@ -210,7 +214,7 @@ const countBlocks = (steps: Step[]): number =>
     (total, step) =>
       total +
       1 +
-      (step.kind === "repeat" || step.kind === "while"
+      (isLoop(step)
         ? countBlocks(step.steps)
         : step.kind === "if"
           ? countBlocks(step.steps) + countBlocks(step.otherwise)
@@ -220,7 +224,7 @@ const countBlocks = (steps: Step[]): number =>
 
 /** The child lists a block shows: a Repeat's or While's one, or an If's two arms. */
 function branchAreas(step: Step, path: Path) {
-  if (step.kind === "repeat" || step.kind === "while") {
+  if (isLoop(step)) {
     return [
       {
         key: step.kind,
@@ -1163,7 +1167,7 @@ function BlockNode({
   const tail = path[path.length - 1];
   const index = typeof tail === "number" ? tail : 0;
   const parent = path.slice(0, -1);
-  const isRepeat = step.kind === "repeat" || step.kind === "while";
+  const isRepeat = isLoop(step);
   const dragging = drag?.source === "tree" && samePath(drag.path, path);
 
   /** Which third of the row the pointer is over decides where it lands. */
@@ -1171,8 +1175,7 @@ function BlockNode({
     const rect = event.currentTarget.getBoundingClientRect();
     const ratio = (event.clientY - rect.top) / Math.max(1, rect.height);
     if (isRepeat && ratio > 0.34 && ratio < 0.66 && depth < MAX_DEPTH) {
-      const children =
-        step.kind === "repeat" || step.kind === "while" ? step.steps.length : 0;
+      const children = isLoop(step) ? step.steps.length : 0;
       return { parent: path, index: children };
     }
     return ratio < 0.5 ? { parent, index } : { parent, index: index + 1 };
