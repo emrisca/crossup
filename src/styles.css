@@ -778,16 +778,16 @@ body {
 [data-theme="halo"] ::-webkit-scrollbar-thumb { background: #3d7ea6; }
 
 /* The lettering again in the header, cropped from the wallpaper, where no panel can cover it. */
-[data-theme="halo"] .hb__top { position: relative; }
-[data-theme="halo"] .hb__top::after {
+[data-theme="halo"] .hb__drag { container-type: inline-size; display: flex; align-items: center; justify-content: center; }
+[data-theme="halo"] .hb__drag::after {
   content: "";
-  position: absolute; top: 50%; right: 150px;
-  width: 132px; height: 17px; transform: translateY(-50%);
+  flex: none;
+  width: 132px; height: 17px;
   background: url("/themes/halo.webp") -281px -183px / 437px auto no-repeat;
   mix-blend-mode: screen;
   pointer-events: none;
 }
-@media (max-width: 860px) { [data-theme="halo"] .hb__top::after { display: none; } }
+@container (max-width: 139px) { [data-theme="halo"] .hb__drag::after { display: none; } }
 
 /* ── Shared finish for the artwork themes: the small pieces each one would otherwise leave stock. ── */
 [data-theme="miku"] { --moss: #39c5bb; --piece-radius: 0; --piece-line: #68b3ff; }
@@ -925,15 +925,16 @@ body {
 [data-theme="castlevania"] .hb__top [role="tab"][aria-selected="true"]::before { display: none; }
 
 /* The series title, cropped from the artwork, in the free space of the header. */
-[data-theme="castlevania"] .hb__top::after {
+[data-theme="castlevania"] .hb__drag { container-type: inline-size; display: flex; align-items: center; justify-content: center; }
+[data-theme="castlevania"] .hb__drag::after {
   content: "";
-  position: absolute; top: 50%; right: 150px;
-  width: 150px; height: 38px; transform: translateY(-50%);
+  flex: none;
+  width: 150px; height: 38px;
   background: url("/themes/castlevania-title.webp") -163px -16px / 475px auto no-repeat;
   mix-blend-mode: lighten;
   pointer-events: none;
 }
-@media (max-width: 880px) { [data-theme="castlevania"] .hb__top::after { display: none; } }
+@container (max-width: 157px) { [data-theme="castlevania"] .hb__drag::after { display: none; } }
 
 [data-theme="castlevania"] :is(.hb__page, .hb__rail, .hb__aside, .hb__side .hb__card, .hb__card--lead, [role="dialog"]) {
   border: 1px solid #8a2d36;
