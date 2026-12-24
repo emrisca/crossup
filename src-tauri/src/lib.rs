@@ -665,7 +665,7 @@ fn debug_macro(
     state: State<'_, SharedState>,
     runtime: State<'_, RuntimeState>,
     id: String,
-) -> Result<(), String> {
+) -> Result<View, String> {
     let definition = {
         let shared = state.lock().unwrap();
         if !shared.settings.macros_enabled {
@@ -679,7 +679,9 @@ fn debug_macro(
             .cloned()
             .ok_or_else(|| "that macro is no longer in the list".to_string())?
     };
-    runtime::start_macro_stepping(&runtime, &app, &definition, true)
+    runtime::start_macro_stepping(&runtime, &app, &definition, true)?;
+    // The window takes whatever this returns as the new settings.
+    Ok(snapshot(state))
 }
 
 /// Get the app out of the way of whatever a macro is about to work on.
