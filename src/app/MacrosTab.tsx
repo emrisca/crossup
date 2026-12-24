@@ -1,3 +1,4 @@
+import { exampleProgram } from "../platform";
 import { Button } from "@/components/ui/button";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Modal } from "@/components/interior/modal";
@@ -2546,7 +2547,7 @@ function BlockFields({
               className="hb__field hb__field--short"
               list="hb-macro-programs"
               aria-label="Program to focus"
-              placeholder="game.exe"
+              placeholder={exampleProgram("game.exe", "Safari")}
               value={target.exe}
               onChange={(event) =>
                 onReplace({

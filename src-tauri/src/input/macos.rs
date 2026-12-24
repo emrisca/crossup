@@ -7,10 +7,15 @@
 //! Posting events needs the Accessibility permission. Without it macOS drops
 //! them silently.
 
+use std::ffi::c_void;
 use std::sync::atomic::{AtomicU64, AtomicU8, Ordering};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
+use core_foundation::base::TCFType;
+use core_foundation::boolean::CFBoolean;
+use core_foundation::dictionary::{CFDictionary, CFDictionaryRef};
+use core_foundation::string::{CFString, CFStringRef};
 use core_graphics::display::CGDisplay;
 use core_graphics::event::{
     CGEvent, CGEventFlags, CGEventTapLocation, CGEventType, CGMouseButton, EventField,
@@ -184,10 +189,121 @@ pub fn text(text: &str) {
     }
 }
 
-/// Looking a character up in the active layout is not done on macOS yet, so
-/// callers fall back to [`text`].
-pub fn stroke(_character: char) -> Option<(u16, bool)> {
-    None
+/// Which key types each character on the active layout, filled by [`prepare`].
+static LAYOUT: Mutex<Vec<(char, u16, bool)>> = Mutex::new(Vec::new());
+
+#[link(name = "Carbon", kind = "framework")]
+extern "C" {
+    static kTISPropertyUnicodeKeyLayoutData: *const c_void;
+    fn TISCopyCurrentKeyboardLayoutInputSource() -> *const c_void;
+    fn TISGetInputSourceProperty(source: *const c_void, key: *const c_void) -> *const c_void;
+    fn LMGetKbdType() -> u8;
+    fn UCKeyTranslate(
+        layout: *const u8,
+        code: u16,
+        action: u16,
+        modifiers: u32,
+        keyboard: u32,
+        options: u32,
+        dead: *mut u32,
+        capacity: usize,
+        length: *mut usize,
+        out: *mut u16,
+    ) -> i32;
+}
+
+#[link(name = "CoreFoundation", kind = "framework")]
+extern "C" {
+    fn CFDataGetBytePtr(data: *const c_void) -> *const u8;
+    fn CFRelease(object: *const c_void);
+}
+
+/// Read the active keyboard layout. macOS only allows this on the main thread,
+/// so the app calls it at startup and again each time the typer is started.
+pub fn prepare() {
+    let mut table = Vec::new();
+    unsafe {
+        let source = TISCopyCurrentKeyboardLayoutInputSource();
+        if source.is_null() {
+            return;
+        }
+        let data = TISGetInputSourceProperty(source, kTISPropertyUnicodeKeyLayoutData);
+        if !data.is_null() {
+            let layout = CFDataGetBytePtr(data);
+            for shift in [false, true] {
+                for &(scan, code) in CODES {
+                    // The numpad repeats the digits; only the main keys count.
+                    if scan >= EXTENDED_BIT || matches!(scan, 0x37 | 0x4A | 0x4E | 0x59 | 0x7E) {
+                        continue;
+                    }
+                    let mut dead = 0u32;
+                    let mut length = 0usize;
+                    let mut out = [0u16; 4];
+                    let status = UCKeyTranslate(
+                        layout,
+                        code,
+                        0,
+                        if shift { 2 } else { 0 },
+                        u32::from(LMGetKbdType()),
+                        0,
+                        &mut dead,
+                        out.len(),
+                        &mut length,
+                        out.as_mut_ptr(),
+                    );
+                    // A dead key types nothing by itself, so it is left out.
+                    if status != 0 || length != 1 || dead != 0 {
+                        continue;
+                    }
+                    if let Some(c) = char::from_u32(u32::from(out[0])) {
+                        if !c.is_control() && !table.iter().any(|&(have, _, _)| have == c) {
+                            table.push((c, scan, shift));
+                        }
+                    }
+                }
+            }
+        }
+        CFRelease(source);
+    }
+    *LAYOUT.lock().unwrap_or_else(|error| error.into_inner()) = table;
+}
+
+/// The key that types this character, and whether it needs Shift. `None` when
+/// no plain key does, and then the caller sends it as text.
+pub fn stroke(character: char) -> Option<(u16, bool)> {
+    let table = LAYOUT.lock().unwrap_or_else(|error| error.into_inner());
+    let &(_, scan, shift) = table.iter().find(|entry| entry.0 == character)?;
+    let caps = flags_now() & 0x0001_0000 != 0;
+    Some((scan, shift != (caps && character.is_alphabetic())))
+}
+
+// ── permissions ────────────────────────────────────────────────────
+
+#[link(name = "ApplicationServices", kind = "framework")]
+extern "C" {
+    static kAXTrustedCheckOptionPrompt: CFStringRef;
+    fn AXIsProcessTrustedWithOptions(options: CFDictionaryRef) -> u8;
+    fn CGPreflightScreenCaptureAccess() -> bool;
+    fn CGRequestScreenCaptureAccess() -> bool;
+}
+
+/// Show the system's Accessibility prompt if the app does not have it yet.
+pub fn ask_for_control() {
+    unsafe {
+        let key = CFString::wrap_under_get_rule(kAXTrustedCheckOptionPrompt);
+        let options = CFDictionary::from_CFType_pairs(&[(key, CFBoolean::true_value())]);
+        AXIsProcessTrustedWithOptions(options.as_concrete_TypeRef());
+    }
+}
+
+/// Without Screen Recording a capture shows only the wallpaper, which would
+/// look like a picture that is never found. Say so instead.
+pub fn screen_allowed() -> Result<(), String> {
+    if unsafe { CGPreflightScreenCaptureAccess() || CGRequestScreenCaptureAccess() } {
+        Ok(())
+    } else {
+        Err("allow Crossup under Privacy & Security, Screen Recording, then reopen it".to_string())
+    }
 }
 
 // ── mouse ──────────────────────────────────────────────────────────

@@ -210,6 +210,9 @@ pub fn open(app: &AppHandle, request: PickRequest) -> Result<(), String> {
             .skip_taskbar(true)
             .resizable(false)
             .shadow(false)
+            // On a Mac the first click on a window that is not yet active only
+            // activates it, which would swallow the pick.
+            .accept_first_mouse(true)
             .build()
             .map_err(|error| format!("could not open the region picker: {error}"))?,
     };

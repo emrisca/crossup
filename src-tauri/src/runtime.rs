@@ -498,6 +498,7 @@ pub fn release_clicker_shortcut(runtime: &Runtime, button: Option<mouse_hotkeys:
 ///
 /// The text is read as it is now, so an edit takes effect without a restart.
 pub fn typer_shortcut(app: &AppHandle, runtime: &Arc<Runtime>) {
+    let _ = app.run_on_main_thread(crate::input::prepare);
     if runtime.running().as_deref() == Some(crate::typer::TYPER) {
         runtime.stop();
         return;

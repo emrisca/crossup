@@ -21,6 +21,9 @@ macro_rules! keys {
     };
 }
 
+const LEFT_WIN: &str = if cfg!(target_os = "macos") { "Left Command" } else { "Left Windows" };
+const RIGHT_WIN: &str = if cfg!(target_os = "macos") { "Right Command" } else { "Right Windows" };
+
 const EXTENDED_KEYS: &[KeyInfo] = &[
     KeyInfo { scan: 0x48, label: "Up", extended: true, group: "Arrows" },
     KeyInfo { scan: 0x50, label: "Down", extended: true, group: "Arrows" },
@@ -47,8 +50,8 @@ const EXTENDED_KEYS: &[KeyInfo] = &[
     KeyInfo { scan: EXTENDED_BIT | 0x1C, label: "Numpad Enter", extended: true, group: "Numpad" },
     KeyInfo { scan: EXTENDED_BIT | 0x35, label: "Numpad /", extended: true, group: "Numpad" },
     KeyInfo { scan: EXTENDED_BIT | 0x37, label: "Print Screen", extended: true, group: "Nav" },
-    KeyInfo { scan: EXTENDED_BIT | 0x5B, label: "Left Windows", extended: true, group: "Modifiers" },
-    KeyInfo { scan: EXTENDED_BIT | 0x5C, label: "Right Windows", extended: true, group: "Modifiers" },
+    KeyInfo { scan: EXTENDED_BIT | 0x5B, label: LEFT_WIN, extended: true, group: "Modifiers" },
+    KeyInfo { scan: EXTENDED_BIT | 0x5C, label: RIGHT_WIN, extended: true, group: "Modifiers" },
     KeyInfo { scan: EXTENDED_BIT | 0x5D, label: "Menu", extended: true, group: "Nav" },
 ];
 
@@ -238,7 +241,7 @@ mod tests {
     #[test]
     fn the_extra_keys_split_and_normalize_like_the_picker_stores_them() {
         assert_eq!(label(EXTENDED_BIT | 0x1C), "Numpad Enter");
-        assert_eq!(label(EXTENDED_BIT | 0x5B), "Left Windows");
+        assert_eq!(label(EXTENDED_BIT | 0x5B), LEFT_WIN);
         assert_eq!(label(EXTENDED_BIT | 0x37), "Print Screen");
         assert_eq!(label(0x56), "ISO \\");
         assert_eq!(split(EXTENDED_BIT | 0x1C), (0x1C, true));

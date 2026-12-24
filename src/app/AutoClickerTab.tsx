@@ -1,3 +1,4 @@
+import { exampleProgram, isMac } from "../platform";
 import { Button } from "@/components/ui/button";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { SegmentedControl } from "@/components/interior/segmented-control";
@@ -249,7 +250,7 @@ export function AutoClickerTab({
   const addProgram = () => {
     const name = program.trim();
     if (!name) return;
-    const entry = name.includes(".") ? name : `${name}.exe`;
+    const entry = name.includes(".") || isMac ? name : `${name}.exe`;
     if (!draft.targets.programs.some((existing) => existing.toLowerCase() === entry.toLowerCase())) {
       update({ targets: { ...draft.targets, programs: [...draft.targets.programs, entry] } });
     }
@@ -463,7 +464,7 @@ export function AutoClickerTab({
               </span>
             </Line>
 
-            <Line label="Double click" note="Two clicks a cycle, the Windows double-click interval apart.">
+            <Line label="Double click" note="Two clicks a cycle, the system double-click interval apart.">
               <Switch
                 checked={draft.doubleClick}
                 label="Double click"
@@ -788,7 +789,7 @@ export function AutoClickerTab({
                   className="hb__field"
                   list="hb-programs"
                   aria-label="Program to add"
-                  placeholder="notepad.exe"
+                  placeholder={exampleProgram("notepad.exe", "TextEdit")}
                   value={program}
                   onChange={(event) => setProgram(event.target.value)}
                   onKeyDown={(event) => {

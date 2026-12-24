@@ -355,6 +355,15 @@ pub fn local_time() -> (u16, u16, u16, u16, u16, u16) {
     (now.wYear, now.wMonth, now.wDay, now.wHour, now.wMinute, now.wSecond)
 }
 
+/// Windows reads the layout on demand and needs no permission for any of this.
+pub fn prepare() {}
+
+pub fn ask_for_control() {}
+
+pub fn screen_allowed() -> Result<(), String> {
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

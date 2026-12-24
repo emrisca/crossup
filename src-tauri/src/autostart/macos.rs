@@ -105,3 +105,24 @@ pub fn view(chosen: &str) -> AutostartView {
         running,
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_sign_in_entry_is_a_valid_property_list() {
+        let mut child = std::process::Command::new("/usr/bin/plutil")
+            .args(["-lint", "-"])
+            .stdin(std::process::Stdio::piped())
+            .stdout(std::process::Stdio::null())
+            .spawn()
+            .unwrap();
+        std::io::Write::write_all(
+            &mut child.stdin.take().unwrap(),
+            plist("/Apps/A & <B>/Crossup").as_bytes(),
+        )
+        .unwrap();
+        assert!(child.wait().unwrap().success());
+    }
+}

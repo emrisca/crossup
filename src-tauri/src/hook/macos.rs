@@ -232,3 +232,195 @@ pub fn running_processes() -> Vec<String> {
     names.dedup();
     names
 }
+
+/// End to end, with real events. A second tap behind the hook catches what comes
+/// out and drops it, so nothing typed or clicked here reaches another app.
+/// Needs Accessibility for whatever runs the tests:
+/// `cargo test -- --ignored --test-threads=1`.
+#[cfg(test)]
+mod live {
+    use super::*;
+    use crate::config::{Mapping, Mode, Settings};
+    use crate::hook::Shared;
+    use crate::input::MouseButton;
+    use core_graphics::event_source::{CGEventSource, CGEventSourceStateID};
+    use std::sync::{Arc, Mutex};
+
+    /// Marks the events that stand in for the person's own.
+    const PERSON: i64 = 0x5445_5354;
+
+    #[derive(Debug, Clone, PartialEq)]
+    enum Seen {
+        Key(u16, bool),
+        Text(String),
+        Click(&'static str, i64),
+        Scroll(i64),
+    }
+
+    static SEEN: Mutex<Vec<Seen>> = Mutex::new(Vec::new());
+
+    fn catch(kind: CGEventType, event: &CGEvent) -> CallbackResult {
+        let mark = event.get_integer_value_field(EventField::EVENT_SOURCE_USER_DATA);
+        if mark != mac::OURS && mark != PERSON {
+            return CallbackResult::Keep;
+        }
+        let code = event.get_integer_value_field(EventField::KEYBOARD_EVENT_KEYCODE) as u16;
+        let clicks = event.get_integer_value_field(EventField::MOUSE_EVENT_CLICK_STATE);
+        let seen = match kind {
+            CGEventType::KeyDown | CGEventType::KeyUp => {
+                Seen::Key(code, matches!(kind, CGEventType::KeyDown))
+            }
+            CGEventType::FlagsChanged => Seen::Key(
+                code,
+                mac::modifier_bits(code)
+                    .is_some_and(|(_, side)| event.get_flags().bits() & side != 0),
+            ),
+            CGEventType::LeftMouseDown => Seen::Click("left", clicks),
+            CGEventType::RightMouseDown => Seen::Click("right", clicks),
+            CGEventType::ScrollWheel => Seen::Scroll(
+                event.get_integer_value_field(EventField::SCROLL_WHEEL_EVENT_DELTA_AXIS_1),
+            ),
+            _ => return CallbackResult::Drop,
+        };
+        SEEN.lock().unwrap().push(seen);
+        CallbackResult::Drop
+    }
+
+    fn take() -> Vec<Seen> {
+        std::thread::sleep(Duration::from_millis(250));
+        std::mem::take(&mut SEEN.lock().unwrap())
+    }
+
+    fn person(code: u16, down: bool) {
+        let source = CGEventSource::new(CGEventSourceStateID::HIDSystemState).unwrap();
+        let event = CGEvent::new_keyboard_event(source, code, down).unwrap();
+        event.set_integer_value_field(EventField::EVENT_SOURCE_USER_DATA, PERSON);
+        event.post(CGEventTapLocation::HID);
+        std::thread::sleep(Duration::from_millis(30));
+    }
+
+    #[test]
+    #[ignore = "posts real input events"]
+    fn the_hook_remaps_and_synthetic_input_arrives() {
+        std::thread::spawn(|| {
+            let tap = CGEventTap::new(
+                CGEventTapLocation::HID,
+                CGEventTapPlacement::TailAppendEventTap,
+                CGEventTapOptions::Default,
+                vec![
+                    CGEventType::KeyDown,
+                    CGEventType::KeyUp,
+                    CGEventType::FlagsChanged,
+                    CGEventType::LeftMouseDown,
+                    CGEventType::LeftMouseUp,
+                    CGEventType::RightMouseDown,
+                    CGEventType::RightMouseUp,
+                    CGEventType::ScrollWheel,
+                ],
+                |_, kind, event| catch(kind, event),
+            )
+            .expect("Accessibility is needed to run this");
+            let source = tap.mach_port().create_runloop_source(0).unwrap();
+            CFRunLoop::get_current().add_source(&source, unsafe { kCFRunLoopCommonModes });
+            tap.enable();
+            CFRunLoop::run_current();
+        });
+        std::thread::sleep(Duration::from_millis(300));
+
+        // F1 becomes F2; F3 and F4 are opposites. The catching tap drops them all.
+        let mut settings = Settings::default();
+        settings.profiles[0].mappings = vec![
+            Mapping { mode: Mode::Remap, source: 0x3B, dest: 0x3C },
+            Mapping { mode: Mode::Opposite, source: 0x3D, dest: 0x3E },
+            Mapping { mode: Mode::Opposite, source: 0x3E, dest: 0x3D },
+        ];
+        settings.hook_enabled = true;
+        let mut shared = Shared::new(settings);
+        let rules = shared.settings.profiles[0].mappings.clone();
+        shared.engine.set_rules(rules);
+        install(Arc::new(Mutex::new(shared)));
+        std::thread::sleep(Duration::from_millis(500));
+        take();
+
+        let (f1, f2, f3, f4) = (122, 120, 99, 118);
+        person(f1, true);
+        person(f1, false);
+        assert_eq!(take(), [Seen::Key(f2, true), Seen::Key(f2, false)], "remap");
+
+        person(f3, true);
+        person(f4, true);
+        person(f4, false);
+        person(f3, false);
+        let opposite = take();
+        println!("opposite keys: {opposite:?}");
+        assert!(opposite.windows(2).any(|w| w == [Seen::Key(f3, false), Seen::Key(f4, true)]));
+
+        input::key_tap(0x1E, true);
+        assert_eq!(
+            take(),
+            [Seen::Key(56, true), Seen::Key(0, true), Seen::Key(0, false), Seen::Key(56, false)],
+            "shifted key"
+        );
+
+        input::click(MouseButton::Left);
+        input::click(MouseButton::Left);
+        input::click(MouseButton::Right);
+        assert_eq!(
+            take(),
+            [Seen::Click("left", 1), Seen::Click("left", 2), Seen::Click("right", 1)]
+        );
+
+        input::scroll(-2);
+        let scrolled = take();
+        println!("scroll: {scrolled:?}");
+        assert!(matches!(scrolled[..], [Seen::Scroll(n)] if n < 0));
+
+        let before = input::cursor_position();
+        input::move_to(before.0 + 20, before.1 + 10);
+        std::thread::sleep(Duration::from_millis(100));
+        let moved = input::cursor_position();
+        input::move_to(before.0, before.1);
+        println!("cursor {before:?} -> {moved:?}");
+    }
+
+    #[test]
+    #[ignore = "reads the keyboard layout"]
+    fn the_layout_types_letters_as_real_keys() {
+        input::prepare();
+        let (a, shift) = input::stroke('a').expect("a is on every layout");
+        assert_eq!(input::stroke('A').map(|s| s.0), Some(a));
+        println!("a={a:#x} shift={shift} !={:?}", input::stroke('!'));
+    }
+
+    #[test]
+    #[ignore = "reads and replaces the clipboard"]
+    fn the_clipboard_round_trips() {
+        let paste = || {
+            std::process::Command::new("/usr/bin/pbpaste")
+                .env("LC_CTYPE", "UTF-8")
+                .output()
+                .unwrap()
+                .stdout
+        };
+        let before = paste();
+        // Only plain text can be put back, so anything else is left alone.
+        if before.is_empty() {
+            println!("skipped: the clipboard holds no text to restore");
+            return;
+        }
+        crate::clipboard::set_text("héllo 🎮").unwrap();
+        let got = paste();
+        crate::clipboard::set_text(&String::from_utf8_lossy(&before)).unwrap();
+        assert_eq!(String::from_utf8(got).unwrap(), "héllo 🎮");
+    }
+
+    #[test]
+    #[ignore = "looks at the desktop"]
+    fn the_window_list_names_real_apps() {
+        let windows = crate::window::visible();
+        println!("{} windows", windows.len());
+        println!("front: {}", crate::window::foreground_program());
+        println!("apps: {}", running_processes().len());
+        assert!(!windows.is_empty() && !running_processes().is_empty());
+    }
+}

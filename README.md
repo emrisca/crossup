@@ -68,7 +68,12 @@ Allow Crossup under System Settings, Privacy & Security: Accessibility (keys and
 clicks), Input Monitoring (shortcuts) and Screen Recording (picture blocks and
 window titles). An ad-hoc signed build may need them granted again after a rebuild.
 
-Known gaps: the typer sends Unicode rather than real key presses; bringing a
-window forward raises its whole app; there is no Mac installer or self-update.
+`cargo test -- --ignored --test-threads=1` in `src-tauri` runs the checks that
+post real input. It needs Accessibility for the terminal, and nothing it types or
+clicks reaches another app.
+
+Known gaps: the app is signed ad hoc and not notarised, so a downloaded copy has
+to be opened from Privacy & Security the first time. Tagged releases add a
+universal DMG after the Windows installer.
 On Windows, if rustup defaults to `windows-gnu`, run
 `rustup override set stable-x86_64-pc-windows-msvc` once.

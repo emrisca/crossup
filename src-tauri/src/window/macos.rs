@@ -5,7 +5,7 @@
 //! forward, not one particular window of it.
 
 use core_foundation::array::CFArray;
-use core_foundation::base::{CFType, TCFType};
+use core_foundation::base::{CFType, CFTypeRef, TCFType};
 use core_foundation::dictionary::CFDictionary;
 use core_foundation::number::CFNumber;
 use core_foundation::string::{CFString, CFStringRef};
@@ -178,6 +178,7 @@ pub fn activate(window: &Window) -> Result<(), String> {
         .ok_or_else(refused)?;
     #[allow(deprecated)]
     app.activateWithOptions(NSApplicationActivationOptions::ActivateIgnoringOtherApps);
+    raise(window);
     for _ in 0..20 {
         if front_pid() == Some(window.pid) {
             return Ok(());
@@ -185,6 +186,53 @@ pub fn activate(window: &Window) -> Result<(), String> {
         std::thread::sleep(std::time::Duration::from_millis(25));
     }
     Err(refused())
+}
+
+#[link(name = "ApplicationServices", kind = "framework")]
+extern "C" {
+    fn AXUIElementCreateApplication(pid: i32) -> CFTypeRef;
+    fn AXUIElementCopyAttributeValue(
+        element: CFTypeRef,
+        attribute: CFStringRef,
+        value: *mut CFTypeRef,
+    ) -> i32;
+    fn AXUIElementPerformAction(element: CFTypeRef, action: CFStringRef) -> i32;
+}
+
+fn attribute(element: CFTypeRef, name: &'static str) -> Option<CFType> {
+    let name = CFString::from_static_string(name);
+    let mut value: CFTypeRef = std::ptr::null();
+    let status = unsafe {
+        AXUIElementCopyAttributeValue(element, name.as_concrete_TypeRef(), &mut value)
+    };
+    (status == 0 && !value.is_null()).then(|| unsafe { CFType::wrap_under_create_rule(value) })
+}
+
+/// Raise the one window with this title, through Accessibility. When nothing
+/// matches, bringing the app forward is all that happens.
+fn raise(window: &Window) {
+    let element = unsafe { AXUIElementCreateApplication(window.pid as i32) };
+    if element.is_null() {
+        return;
+    }
+    let app = unsafe { CFType::wrap_under_create_rule(element) };
+    let Some(list) = attribute(app.as_CFTypeRef(), "AXWindows") else {
+        return;
+    };
+    let list: CFArray<CFType> =
+        unsafe { CFArray::wrap_under_get_rule(list.as_CFTypeRef().cast()) };
+    for item in list.iter() {
+        let title = attribute(item.as_CFTypeRef(), "AXTitle")
+            .and_then(|value| value.downcast::<CFString>())
+            .map(|value| value.to_string());
+        if title.as_deref() == Some(window.title.as_str()) {
+            let action = CFString::from_static_string("AXRaise");
+            unsafe {
+                AXUIElementPerformAction(item.as_CFTypeRef(), action.as_concrete_TypeRef())
+            };
+            return;
+        }
+    }
 }
 
 #[cfg(test)]

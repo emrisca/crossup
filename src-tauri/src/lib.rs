@@ -520,6 +520,8 @@ fn start_typer(
     if !settings.typer_enabled {
         return Err("the typer is switched off".to_string());
     }
+    // Commands like this one run on the main thread, where the layout can be read.
+    input::prepare();
     typer::start(&runtime, &holder, &settings.typer)?;
     Ok(snapshot(state))
 }
@@ -1630,6 +1632,8 @@ pub fn run() {
             // Before anything is drawn in the window, so the first frame is
             // already the shape it was left in.
             restore_shape(app.handle());
+            input::prepare();
+            input::ask_for_control();
             let (settings, notes, healed) = load(app.handle());
             let shared: SharedState = Arc::new(Mutex::new(Shared::new(settings.clone())));
             app.manage(shared.clone());

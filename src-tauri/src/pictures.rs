@@ -274,6 +274,7 @@ struct Shot {
 
 /// Capture a rectangle of a screen.
 fn grab(x: i32, y: i32, width: u32, height: u32) -> Result<Shot, String> {
+    crate::input::screen_allowed()?;
     let screens = screenshots::Screen::all()
         .map_err(|error| format!("could not read the screens: {error}"))?;
     let screen = screens

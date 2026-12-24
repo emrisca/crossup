@@ -1,4 +1,5 @@
 import { IronMenu } from "./IronArsenal";
+import { isMac } from "../platform";
 import { EyeMenu } from "./EyeTheme";
 import { Button } from "@/components/ui/button";
 import { ART_THEMES, THEME_OPTIONS } from "@/theme/appearance";
@@ -172,8 +173,9 @@ export function SettingsDialog({
           <span style={{ display: "flex", flexDirection: "column", flex: 1 }}>
             <span className="hb__row-name">Launch at sign in</span>
             <span className="hb__row-note">
-              Starts with Windows, using the entry on Task Manager&rsquo;s Startup
-              tab.
+              {isMac
+                ? "Starts when you log in, using a LaunchAgent in your Library."
+                : "Starts with Windows, using the entry on Task Manager\u2019s Startup tab."}
             </span>
           </span>
           <Switch
@@ -212,7 +214,7 @@ export function SettingsDialog({
                 </span>
                 {wrongTarget && (
                   <span className="hb__row-note hb__warn" style={{ margin: 0 }}>
-                    Windows runs {autostart.entry} instead
+                    Sign-in runs {autostart.entry} instead
                   </span>
                 )}
                 {!wrongTarget && autostart.exe !== autostart.running && (
