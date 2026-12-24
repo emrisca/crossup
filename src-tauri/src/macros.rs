@@ -2260,8 +2260,8 @@ impl Runner for WindowsRunner {
     }
 
     fn local_minutes(&mut self) -> u32 {
-        let now = unsafe { windows::Win32::System::SystemInformation::GetLocalTime() };
-        u32::from(now.wHour) * 60 + u32::from(now.wMinute)
+        let (_, _, _, hour, minute, _) = crate::input::local_time();
+        u32::from(hour) * 60 + u32::from(minute)
     }
 
     fn focus(
@@ -3145,7 +3145,12 @@ mod group_a_tests {
         assert!(relative.contains("full path"), "{relative}");
 
         let gone = problem(Step::Launch {
-            path: "C:\\no\\such\\program.exe".to_string(),
+            path: if cfg!(windows) {
+                "C:\\no\\such\\program.exe"
+            } else {
+                "/no/such/program"
+            }
+            .to_string(),
             args: String::new(),
             wait_for_window: true,
             timeout_ms: 5_000,

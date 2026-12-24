@@ -74,10 +74,10 @@ fn file_name(name: &str, stamp: &str) -> String {
 
 /// `YYYYMMDD-HHMMSS`, so a folder of runs sorts in the order they happened.
 fn stamp() -> String {
-    let now = unsafe { windows::Win32::System::SystemInformation::GetLocalTime() };
+    let (year, month, day, hour, minute, second) = crate::input::local_time();
     format!(
         "{:04}{:02}{:02}-{:02}{:02}{:02}",
-        now.wYear, now.wMonth, now.wDay, now.wHour, now.wMinute, now.wSecond
+        year, month, day, hour, minute, second
     )
 }
 

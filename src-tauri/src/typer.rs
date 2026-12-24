@@ -619,22 +619,13 @@ fn drive(
     // window the text was meant for as a change of window and stood the run down
     // before a single keystroke. Crossup itself is still the wrong window: typing
     // into this app is never what anybody meant.
-    use windows::Win32::System::Threading::GetCurrentProcessId;
-    use windows::Win32::UI::WindowsAndMessaging::{GetForegroundWindow, GetWindowThreadProcessId};
-
-    let target = unsafe { GetForegroundWindow() };
-    let mut owner = 0;
-    if target.is_invalid() {
+    let Some(target) = crate::window::front_token() else {
         return "unfocused";
-    }
-    unsafe { GetWindowThreadProcessId(target, Some(&mut owner)) };
-    if owner == 0 || owner == unsafe { GetCurrentProcessId() } {
-        return "unfocused";
-    }
+    };
     let check = || {
         if stop.load(Ordering::Relaxed) {
             Err("stopped")
-        } else if unsafe { GetForegroundWindow() } != target {
+        } else if !crate::window::is_front(target) {
             Err("unfocused")
         } else {
             Ok(())

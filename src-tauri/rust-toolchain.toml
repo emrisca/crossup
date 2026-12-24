@@ -1,4 +1,5 @@
-# The default host toolchain on this machine is `windows-gnu`, whose linker is
-# missing the MinGW `dlltool.exe`. Tauri on Windows wants MSVC.
+# `stable` follows the host, so the same checkout builds on Windows and macOS.
+# If the default host on a Windows machine is `windows-gnu`, set MSVC once:
+#   rustup override set stable-x86_64-pc-windows-msvc
 [toolchain]
-channel = "stable-x86_64-pc-windows-msvc"
+channel = "stable"

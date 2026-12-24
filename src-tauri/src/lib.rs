@@ -74,6 +74,9 @@ enum Undo {
     },
 }
 
+/// What the "choose a program" dialog offers.
+const PROGRAMS: &str = if cfg!(target_os = "macos") { "app" } else { "exe" };
+
 static UNDO: Mutex<Option<Undo>> = Mutex::new(None);
 
 // ── what the UI reads ──────────────────────────────────────────────
@@ -968,7 +971,7 @@ fn choose_exe(app: AppHandle) {
     app.dialog()
         .file()
         .set_title("Which copy of Crossup should start with Windows?")
-        .add_filter("Programs", &["exe"])
+        .add_filter("Programs", &[PROGRAMS])
         .pick_file(move |picked| {
             let Some(path) = picked else { return };
             let _ = app.emit_to("main", "autostart-exe", path.to_string());
@@ -1186,7 +1189,7 @@ fn choose_program(app: AppHandle) {
     app.dialog()
         .file()
         .set_title("Which program should the macro start?")
-        .add_filter("Programs", &["exe"])
+        .add_filter("Programs", &[PROGRAMS])
         .pick_file(move |picked| {
             let Some(path) = picked else {
                 return;

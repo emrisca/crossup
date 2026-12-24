@@ -53,3 +53,22 @@ npx tsc --noEmit
 - [Blur-AutoClicker](https://github.com/Blur009/Blur-AutoClicker) by Blur009 (GPL-3.0) — inspiration for the auto clicker behaviour.
 - [AutoHotkey](https://www.autohotkey.com/) by its contributors (GPL-2.0) — inspiration for hotkey-triggered macros.
 - [Interior.dev](https://github.com/ddoemonn/interior) and [shadcn/ui](https://ui.shadcn.com/) — interface components.
+
+## macOS (branch `mac-port`, early)
+
+One source tree builds both platforms. Code that differs lives beside its module,
+for example `src-tauri/src/hook/windows.rs` and `hook/macos.rs`.
+
+```bash
+npm ci
+npm run tauri build -- --bundles app --config '{"bundle":{"createUpdaterArtifacts":false}}'
+```
+
+Allow Crossup under System Settings, Privacy & Security: Accessibility (keys and
+clicks), Input Monitoring (shortcuts) and Screen Recording (picture blocks and
+window titles). An ad-hoc signed build may need them granted again after a rebuild.
+
+Known gaps: the typer sends Unicode rather than real key presses; bringing a
+window forward raises its whole app; there is no Mac installer or self-update.
+On Windows, if rustup defaults to `windows-gnu`, run
+`rustup override set stable-x86_64-pc-windows-msvc` once.

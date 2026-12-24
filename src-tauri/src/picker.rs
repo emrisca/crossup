@@ -19,7 +19,8 @@ use std::sync::{Mutex, MutexGuard};
 
 use serde::{Deserialize, Serialize};
 use tauri::{
-    AppHandle, Emitter, Manager, PhysicalPosition, PhysicalSize, WebviewUrl, WebviewWindowBuilder,
+    AppHandle, Emitter, LogicalPosition, LogicalSize, Manager, PhysicalPosition, PhysicalSize,
+    WebviewUrl, WebviewWindowBuilder,
 };
 
 /// The picker window, and the event target the answer is sent to.
@@ -147,6 +148,12 @@ fn frame(app: &AppHandle) -> Result<(i32, i32, f64), String> {
         .outer_position()
         .map_err(|error| format!("could not place the region picker: {error}"))?;
     let scale = window.scale_factor().unwrap_or(1.0);
+    // macOS measures the mouse, windows and captures in points, so that is what
+    // "screen pixels" means there and a CSS pixel is already one of them.
+    if cfg!(target_os = "macos") {
+        let origin = origin.to_logical::<i32>(scale);
+        return Ok((origin.x, origin.y, 1.0));
+    }
     Ok((origin.x, origin.y, scale))
 }
 
@@ -207,11 +214,14 @@ pub fn open(app: &AppHandle, request: PickRequest) -> Result<(), String> {
             .map_err(|error| format!("could not open the region picker: {error}"))?,
     };
 
-    let _ = window.set_position(PhysicalPosition::new(origin_x, origin_y));
-    let _ = window.set_size(PhysicalSize::new(
-        width.max(1) as u32,
-        height.max(1) as u32,
-    ));
+    let (width, height) = (width.max(1) as u32, height.max(1) as u32);
+    if cfg!(target_os = "macos") {
+        let _ = window.set_position(LogicalPosition::new(origin_x, origin_y));
+        let _ = window.set_size(LogicalSize::new(width, height));
+    } else {
+        let _ = window.set_position(PhysicalPosition::new(origin_x, origin_y));
+        let _ = window.set_size(PhysicalSize::new(width, height));
+    }
     // The app goes away before the overlay appears, so it is not inside the
     // rectangle being drawn — and, for a picture, not inside the shot taken
     // from it a moment later.

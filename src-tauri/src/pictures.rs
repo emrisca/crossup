@@ -221,7 +221,8 @@ pub fn locate(app: &AppHandle, id: &str, similarity: u32) -> Option<(i32, i32)> 
             continue;
         };
         let (shot_width, shot_height) = shot.dimensions();
-        let raw = shot.into_raw();
+        let (raw, shot_width, shot_height) =
+            in_screen_units(shot.into_raw(), (shot_width, shot_height), (width, height));
         let Some(gray) = Gray::from_bytes(shot_width, shot_height, &raw, 4) else {
             continue;
         };
@@ -233,6 +234,35 @@ pub fn locate(app: &AppHandle, id: &str, similarity: u32) -> Option<(i32, i32)> 
         }
     }
     None
+}
+
+/// A Retina Mac hands back more pixels than the area asked for. The rest of the
+/// app measures the screen in points, so the capture is averaged down to match.
+/// Elsewhere the two sizes are already equal and nothing changes.
+fn in_screen_units(raw: Vec<u8>, from: (u32, u32), to: (u32, u32)) -> (Vec<u8>, u32, u32) {
+    let ((w, h), (tw, th)) = (from, to);
+    if !cfg!(target_os = "macos") || from == to || tw == 0 || th == 0 || w < tw || h < th {
+        return (raw, w, h);
+    }
+    let edge = |i: u32, from: u32, to: u32| (u64::from(i) * u64::from(from) / u64::from(to)) as u32;
+    let mut out = Vec::with_capacity((tw * th * 4) as usize);
+    for y in 0..th {
+        for x in 0..tw {
+            let mut sum = [0u32; 4];
+            let mut count = 0;
+            for sy in edge(y, h, th)..edge(y + 1, h, th) {
+                for sx in edge(x, w, tw)..edge(x + 1, w, tw) {
+                    let at = ((sy * w + sx) * 4) as usize;
+                    for (total, value) in sum.iter_mut().zip(&raw[at..at + 4]) {
+                        *total += u32::from(*value);
+                    }
+                    count += 1;
+                }
+            }
+            out.extend(sum.map(|total| (total / count) as u8));
+        }
+    }
+    (out, tw, th)
 }
 
 /// One captured rectangle, as RGB.
@@ -260,8 +290,8 @@ fn grab(x: i32, y: i32, width: u32, height: u32) -> Result<Shot, String> {
     let shot = screen
         .capture_area(x - origin_x, y - origin_y, width, height)
         .map_err(|error| format!("could not capture the screen: {error}"))?;
-    let (width, height) = shot.dimensions();
-    let raw = shot.into_raw();
+    let captured = shot.dimensions();
+    let (raw, width, height) = in_screen_units(shot.into_raw(), captured, (width, height));
     let mut rgb = Vec::with_capacity((width * height * 3) as usize);
     for pixel in raw.chunks_exact(4) {
         rgb.extend_from_slice(&pixel[..3]);

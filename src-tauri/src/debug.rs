@@ -12,7 +12,6 @@ use std::sync::{Mutex, MutexGuard};
 use std::time::Duration;
 
 use serde::Serialize;
-use windows::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState, VK_F8, VK_F9};
 
 #[derive(Serialize, Clone, Default)]
 #[serde(rename_all = "camelCase")]
@@ -58,11 +57,6 @@ pub fn resume() {
     debug.advance = true;
 }
 
-fn down(key: u16) -> bool {
-    // The high bit is "held right now".
-    unsafe { GetAsyncKeyState(i32::from(key)) < 0 }
-}
-
 /// A block is about to run. Waits here when stepping; false means stopped.
 pub fn enter(path: &str, stop: &AtomicBool) -> bool {
     {
@@ -74,14 +68,12 @@ pub fn enter(path: &str, stop: &AtomicBool) -> bool {
         debug.paused = true;
     }
     // Only a fresh press counts, so holding F8 does not race through.
-    let mut was_next = down(VK_F8.0);
-    let mut was_rest = down(VK_F9.0);
+    let (mut was_next, mut was_rest) = crate::input::step_keys();
     loop {
         if stop.load(Ordering::Relaxed) {
             return false;
         }
-        let next = down(VK_F8.0);
-        let rest = down(VK_F9.0);
+        let (next, rest) = crate::input::step_keys();
         let mut debug = state();
         if rest && !was_rest {
             debug.stepping = false;

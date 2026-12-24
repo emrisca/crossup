@@ -2,6 +2,10 @@
 //! low-level hook reports. Names follow the original's convention where it had
 //! one (`ARROW_UP`, `SPACEBAR`) and are friendly elsewhere.
 
+// `extended` and the send/receive helpers are only needed by the Windows input
+// code; a Mac translates scan codes to its own instead.
+#![cfg_attr(not(windows), allow(dead_code))]
+
 /// A key the UI can offer. `extended` matters for `SendInput`: arrows, Insert,
 /// Home and friends need `KEYEVENTF_EXTENDEDKEY` or the game sees numpad keys.
 pub struct KeyInfo {

@@ -13,7 +13,8 @@ crate-type = ["staticlib", "cdylib", "rlib"]
 tauri-build = { version = "2", features = [] }
 
 [dependencies]
-tauri = { version = "2", features = ["tray-icon"] }
+# `macos-private-api` is what lets the region picker be transparent on a Mac.
+tauri = { version = "2", features = ["tray-icon", "macos-private-api"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 
@@ -55,6 +56,14 @@ windows = { version = "0.58", features = [
   # screen, not against the bounding box of all of them.
   "Win32_Graphics_Gdi",
 ] }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+# Event taps, synthetic input and the window list. The versions are the ones
+# Tauri already pulls in.
+core-graphics = { version = "0.25", features = ["highsierra"] }
+core-foundation = "0.10"
+libc = "0.2"
+objc2-app-kit = { version = "0.3", features = ["NSRunningApplication", "NSWorkspace"] }
 
 [profile.release]
 codegen-units = 1
