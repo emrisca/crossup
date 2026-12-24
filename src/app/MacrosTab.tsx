@@ -1903,12 +1903,6 @@ function PictureList({
       {[step.image, ...also].map((image, slot) => (
         <div className="blk__pictures" key={slot}>
           {slot > 0 && <span className="hb__field-label">or</span>}
-          <PictureField
-            image={image}
-            picking={picking && pickingSlot === slot}
-            onPick={() => onPick(slot)}
-            onChoose={(id) => onReplace(withPicture(step, slot, id))}
-          />
           {slot > 0 && (
             <Button variant="ghost" size="custom" type="button" className="hb__delete"
               aria-label="Stop looking for this picture"
@@ -1916,6 +1910,12 @@ function PictureList({
               ×
             </Button>
           )}
+          <PictureField
+            image={image}
+            picking={picking && pickingSlot === slot}
+            onPick={() => onPick(slot)}
+            onChoose={(id) => onReplace(withPicture(step, slot, id))}
+          />
         </div>
       ))}
       <div className="blk__pictures">
