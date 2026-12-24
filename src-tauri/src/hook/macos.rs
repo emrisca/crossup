@@ -252,7 +252,6 @@ mod live {
     #[derive(Debug, Clone, PartialEq)]
     enum Seen {
         Key(u16, bool),
-        Text(String),
         Click(&'static str, i64),
         Scroll(i64),
     }
@@ -422,5 +421,17 @@ mod live {
         println!("front: {}", crate::window::foreground_program());
         println!("apps: {}", running_processes().len());
         assert!(!windows.is_empty() && !running_processes().is_empty());
+    }
+
+    #[test]
+    #[ignore = "moves the real cursor"]
+    fn a_move_has_landed_before_the_next_step() {
+        let (x, y) = mac::cursor_position();
+        for step in 0..20 {
+            let target = (300 + step * 17, 300 + step % 3 * 90);
+            mac::move_to(target.0, target.1);
+            assert_eq!(mac::cursor_position(), target, "move {step}");
+        }
+        mac::move_to(x, y);
     }
 }

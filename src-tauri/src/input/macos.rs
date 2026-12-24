@@ -412,6 +412,21 @@ fn send_move(x: f64, y: f64, dx: i32, dy: i32) {
         event.set_integer_value_field(EventField::MOUSE_EVENT_DELTA_X, i64::from(dx));
         event.set_integer_value_field(EventField::MOUSE_EVENT_DELTA_Y, i64::from(dy));
         post(&event);
+        settle(x, y);
+    }
+}
+
+/// Posting is asynchronous: for a moment the cursor still reads as being where
+/// it was, so a click straight after a move would go to the old place. Wait for
+/// the move to land. The limit covers a target off every screen, which never does.
+fn settle(x: f64, y: f64) {
+    let started = std::time::Instant::now();
+    while started.elapsed() < std::time::Duration::from_millis(10) {
+        let (now_x, now_y) = cursor_position();
+        if (f64::from(now_x) - x).abs() < 1.5 && (f64::from(now_y) - y).abs() < 1.5 {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_micros(200));
     }
 }
 
