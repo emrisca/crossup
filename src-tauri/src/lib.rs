@@ -682,6 +682,42 @@ fn debug_macro(
     runtime::start_macro_stepping(&runtime, &app, &definition, true)
 }
 
+/// Get the app out of the way of whatever a macro is about to work on.
+#[tauri::command]
+fn step_aside(app: AppHandle) {
+    #[cfg(target_os = "macos")]
+    let _ = app.hide();
+    #[cfg(not(target_os = "macos"))]
+    if let Some(window) = app.get_webview_window(picker::MAIN) {
+        let _ = window.minimize();
+    }
+}
+
+#[tauri::command]
+fn come_back(app: AppHandle) {
+    #[cfg(target_os = "macos")]
+    let _ = app.show();
+    if let Some(window) = app.get_webview_window(picker::MAIN) {
+        let _ = window.unminimize();
+        let _ = window.show();
+        let _ = window.set_focus();
+    }
+}
+
+/// Look for a block's pictures as the screen is without the app on it, and
+/// say how close the best of them comes.
+#[tauri::command]
+async fn test_picture(
+    app: AppHandle,
+    images: Vec<String>,
+) -> Result<Option<pictures::Closest>, String> {
+    step_aside(app.clone());
+    std::thread::sleep(std::time::Duration::from_millis(600));
+    let found = pictures::closest(&app, &images);
+    come_back(app);
+    found
+}
+
 #[tauri::command]
 fn debug_state() -> debug::DebugView {
     debug::view()
@@ -1791,6 +1827,9 @@ pub fn run() {
             debug_state,
             debug_step,
             debug_resume,
+            step_aside,
+            come_back,
+            test_picture,
             export_macro,
             import_macro,
             undo_delete,

@@ -130,9 +130,11 @@ pub fn pictures(steps: &[Step]) -> Vec<String> {
 fn collect_pictures(steps: &[Step], found: &mut Vec<String>) {
     for step in steps {
         match step {
-            Step::WaitImage { image, .. }
-            | Step::ClickImage { image, .. }
-            | Step::AssertImage { image, .. } => found.push(image.clone()),
+            Step::WaitImage { image, also, .. } | Step::ClickImage { image, also, .. } => {
+                found.push(image.clone());
+                found.extend(also.iter().cloned());
+            }
+            Step::AssertImage { image, .. } => found.push(image.clone()),
             Step::If {
                 condition,
                 steps,
@@ -181,10 +183,14 @@ fn walk_pictures(
     for (index, step) in steps.iter().enumerate() {
         path.push(index.to_string());
         match step {
-            Step::WaitImage { image: used, .. } if used == image => {
+            Step::WaitImage { image: used, also, .. }
+                if used == image || also.iter().any(|extra| extra == image) =>
+            {
                 found.push((path.clone(), "Wait for picture".to_string()))
             }
-            Step::ClickImage { image: used, .. } if used == image => {
+            Step::ClickImage { image: used, also, .. }
+                if used == image || also.iter().any(|extra| extra == image) =>
+            {
                 found.push((path.clone(), "Click picture".to_string()))
             }
             Step::AssertImage { image: used, .. } if used == image => {
@@ -277,6 +283,7 @@ mod picture_use_tests {
                 times: 2,
                 steps: vec![Step::WaitImage {
                     image: "a".to_string(),
+                    also: vec![],
                     timeout_ms: 0,
                     similarity: 90,
                 }],
@@ -436,6 +443,9 @@ pub enum Step {
     /// Look for a picture on screen and wait until it is there.
     WaitImage {
         image: String,
+        /// Other pictures that count as well, tried in order after `image`.
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        also: Vec<String>,
         /// How long to keep looking. Zero looks once.
         #[serde(default = "default_wait_ms")]
         timeout_ms: u32,
@@ -446,6 +456,9 @@ pub enum Step {
     /// Find a picture on screen and click it, wherever it is now.
     ClickImage {
         image: String,
+        /// Other pictures that count as well, tried in order after `image`.
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        also: Vec<String>,
         #[serde(default)]
         button: MouseButton,
         /// How long to keep looking. Zero looks once.
@@ -1088,10 +1101,11 @@ fn check_step(step: &Step, depth: usize) -> Result<(), String> {
         }
         Step::WaitImage {
             image,
+            also,
             timeout_ms,
             similarity,
         } => {
-            if image.trim().is_empty() {
+            if image.trim().is_empty() || also.iter().any(|extra| extra.trim().is_empty()) {
                 return Err(format!("“{where_}” has no picture yet — pick one"));
             }
             if *timeout_ms > 600_000 {
@@ -1103,11 +1117,12 @@ fn check_step(step: &Step, depth: usize) -> Result<(), String> {
         }
         Step::ClickImage {
             image,
+            also,
             timeout_ms,
             similarity,
             ..
         } => {
-            if image.trim().is_empty() {
+            if image.trim().is_empty() || also.iter().any(|extra| extra.trim().is_empty()) {
                 return Err(format!("“{where_}” has no picture yet — pick one"));
             }
             if *timeout_ms > 600_000 {
@@ -1340,9 +1355,15 @@ fn picture_name(_image: &str) -> &'static str {
 
 /// Keep looking until the picture is on screen, the time is up, or the run is
 /// stopped.
+fn pictures_of<'a>(image: &'a str, also: &'a [String]) -> Vec<&'a str> {
+    std::iter::once(image)
+        .chain(also.iter().map(String::as_str))
+        .collect()
+}
+
 fn wait_for_picture(
     runner: &mut dyn Runner,
-    image: &str,
+    images: &[&str],
     similarity: u32,
     timeout_ms: u32,
     stop: &AtomicBool,
@@ -1353,7 +1374,7 @@ fn wait_for_picture(
         if stop.load(Ordering::Relaxed) {
             return Err("Stopped".to_string());
         }
-        if let Some(at) = runner.find_image(image, similarity) {
+        if let Some(at) = runner.find_any(images, similarity) {
             return Ok(at);
         }
         if started.elapsed() >= limit {
@@ -1376,6 +1397,12 @@ fn wait_for_picture(
 
 /// Everything the interpreter needs from the operating system.
 pub trait Runner {
+    /// The first of these pictures that is on screen.
+    fn find_any(&mut self, images: &[&str], similarity: u32) -> Option<(i32, i32)> {
+        images
+            .iter()
+            .find_map(|image| self.find_image(image, similarity))
+    }
     /// A block is about to run, named by its place in the tree. False stops.
     fn enter(&mut self, _path: &str, _stop: &AtomicBool) -> bool {
         true
@@ -1459,6 +1486,12 @@ pub struct Report {
     /// What the run's log blocks wrote, in order.
     #[serde(default)]
     pub notes: Vec<String>,
+    /// The block the run ended on, when it did not reach the end.
+    #[serde(default)]
+    pub at: String,
+    /// The macro that ran, so the window can mark the block in it.
+    #[serde(default)]
+    pub macro_id: String,
 }
 
 /// Walk the blocks. Stops early — cleanly, releasing what it pressed — when the
@@ -1509,10 +1542,11 @@ fn play_with(
         rng: Rng::new(seed),
         notes: Vec::new(),
         chain,
+        at: String::new(),
     };
 
     match walk(steps, runner, &stop, &mut state, &mut held, 0, "") {
-        Flow::Done => {}
+        Flow::Done => state.at.clear(),
         Flow::Stopped(reason) => state.reason = reason,
     }
 
@@ -1526,6 +1560,8 @@ fn play_with(
         stop_reason: state.reason,
         actions: state.actions,
         notes: state.notes,
+        at: state.at,
+        macro_id: String::new(),
     }
 }
 
@@ -1550,6 +1586,8 @@ struct State {
     notes: Vec<String>,
     /// The macros already running above this one, outermost first.
     chain: Vec<String>,
+    /// The latest block to start.
+    at: String,
 }
 
 /// What a run has pressed with a `down` block and not released yet.
@@ -1646,6 +1684,9 @@ fn walk(
 
         let path = format!("{prefix}{index}");
         // A note runs nothing, so there is nothing to stop on.
+        if !matches!(step, Step::Note { .. }) {
+            state.at.clone_from(&path);
+        }
         if !matches!(step, Step::Note { .. }) && !runner.enter(&path, stop) {
             return Flow::Stopped("Stopped".to_string());
         }
@@ -1813,23 +1854,25 @@ fn walk(
             // picture used to be.
             Step::WaitImage {
                 image,
+                also,
                 timeout_ms,
                 similarity,
             } => {
                 state.actions += 1;
-                if let Err(reason) = wait_for_picture(runner, image, *similarity, *timeout_ms, stop)
+                if let Err(reason) = wait_for_picture(runner, &pictures_of(image, also), *similarity, *timeout_ms, stop)
                 {
                     return Flow::Stopped(reason);
                 }
             }
             Step::ClickImage {
                 image,
+                also,
                 button,
                 timeout_ms,
                 similarity,
             } => {
                 state.actions += 2;
-                match wait_for_picture(runner, image, *similarity, *timeout_ms, stop) {
+                match wait_for_picture(runner, &pictures_of(image, also), *similarity, *timeout_ms, stop) {
                     Ok((x, y)) => {
                         runner.move_to(x, y, 0);
                         runner.click(*button, 1, 0);
@@ -2237,8 +2280,12 @@ impl Runner for WindowsRunner {
         crate::input::scroll(amount);
     }
 
+    fn find_any(&mut self, images: &[&str], similarity: u32) -> Option<(i32, i32)> {
+        crate::pictures::locate(&self.app, images, similarity)
+    }
+
     fn find_image(&mut self, image: &str, similarity: u32) -> Option<(i32, i32)> {
-        crate::pictures::locate(&self.app, image, similarity)
+        crate::pictures::locate(&self.app, &[image], similarity)
     }
 
     fn foreground(&mut self) -> String {
@@ -2527,6 +2574,24 @@ mod group_a_tests {
             steps: vec![step],
         };
         validate(&definition).unwrap_err()
+    }
+
+    #[test]
+    fn a_run_that_gives_up_says_at_which_block() {
+        let steps = vec![
+            Step::Delay { ms: 1 },
+            Step::Repeat {
+                times: 2,
+                steps: vec![Step::AssertImage {
+                    image: "a".to_string(),
+                    similarity: 90,
+                }],
+            },
+        ];
+        let report = play(&steps, &mut Rec::default(), Arc::default());
+        assert_eq!(report.at, "1.0");
+        let finished = play(&[Step::Delay { ms: 1 }], &mut Rec::default(), Arc::default());
+        assert_eq!(finished.at, "");
     }
 
     #[test]
@@ -3377,6 +3442,7 @@ mod picture_tests {
     fn wait_for(timeout_ms: u32) -> Step {
         Step::WaitImage {
             image: "pic-1".to_string(),
+            also: vec![],
             timeout_ms,
             similarity: 90,
         }
@@ -3414,6 +3480,7 @@ mod picture_tests {
         };
         let step = Step::ClickImage {
             image: "pic-1".to_string(),
+            also: vec![],
             button: MouseButton::Left,
             timeout_ms: 0,
             similarity: 90,
@@ -3529,6 +3596,7 @@ mod picture_tests {
             enabled: true,
             steps: vec![Step::WaitImage {
                 image: String::new(),
+                also: vec![],
                 timeout_ms: 0,
                 similarity: 90,
             }],
@@ -4437,5 +4505,33 @@ mod compat_tests {
             Step::Key { shift, .. } => assert!(shift, "Shift was dropped"),
             other => panic!("not a key block: {other:?}"),
         }
+    }
+}
+
+#[cfg(test)]
+mod several_pictures_tests {
+    use super::*;
+
+    fn block() -> Step {
+        Step::ClickImage {
+            image: "a".to_string(),
+            also: vec!["b".to_string()],
+            button: MouseButton::Left,
+            timeout_ms: 0,
+            similarity: 90,
+        }
+    }
+
+    #[test]
+    fn every_picture_of_a_block_is_kept_and_found() {
+        assert_eq!(pictures(&[block()]), vec!["a", "b"]);
+        assert_eq!(picture_blocks(&[block()], "b").len(), 1);
+    }
+
+    #[test]
+    fn a_saved_macro_without_extra_pictures_still_reads() {
+        let old = r#"{"kind":"clickImage","image":"a","button":"left"}"#;
+        let step: Step = serde_json::from_str(old).unwrap();
+        assert!(matches!(step, Step::ClickImage { also, .. } if also.is_empty()));
     }
 }

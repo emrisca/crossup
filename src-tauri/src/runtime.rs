@@ -254,6 +254,7 @@ pub fn start_macro_stepping(
 
     let steps = definition.steps.clone();
     let name = definition.name.clone();
+    let id = definition.id.clone();
     let app = app.clone();
     let shared = Arc::clone(runtime);
     std::thread::Builder::new()
@@ -263,12 +264,15 @@ pub fn start_macro_stepping(
             // the app rather than threaded through every caller of start_macro.
             let settings = app.state::<SharedState>().inner().clone();
             let mut runner = WindowsRunner::new(app, settings).traced();
+            let at_id = id;
             let report = macros::play(&steps, &mut runner, Arc::clone(&stop));
             crate::debug::reset(false);
             shared.state.lock().unwrap().last_macro = Some(Report {
                 stop_reason: format!("{name}: {}", report.stop_reason),
                 actions: report.actions,
                 notes: report.notes,
+                at: report.at,
+                macro_id: at_id,
             });
             shared.release(0, 0.0);
         })
@@ -518,6 +522,8 @@ pub fn typer_shortcut(app: &AppHandle, runtime: &Arc<Runtime>) {
             stop_reason: format!("typer: {error}"),
             actions: 0,
             notes: Vec::new(),
+            at: String::new(),
+            macro_id: String::new(),
         });
     }
 }
@@ -536,6 +542,8 @@ pub fn macro_shortcut(app: &AppHandle, runtime: &Arc<Runtime>, id: &str, name: &
             stop_reason: format!("{name}: {error}"),
             actions: 0,
             notes: Vec::new(),
+            at: String::new(),
+            macro_id: String::new(),
         });
     }
 }

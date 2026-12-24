@@ -204,36 +204,79 @@ fn check_size(width: u32, height: u32) -> Result<(), String> {
     Ok(())
 }
 
-/// Where the picture is now, as the centre of the match, in screen pixels.
-///
-/// Every monitor is searched in turn, so a picture may be found on the second
-/// screen as readily as the first.
-pub fn locate(app: &AppHandle, id: &str, similarity: u32) -> Option<(i32, i32)> {
-    let needle = read_gray(app, id).ok()?;
+/// Each screen as it looks now, with where it starts.
+fn screens() -> Vec<((i32, i32), Gray)> {
+    let Ok(screens) = screenshots::Screen::all() else {
+        return Vec::new();
+    };
+    screens
+        .into_iter()
+        .filter_map(|screen| {
+            let info = screen.display_info;
+            let shot = screen.capture_area(0, 0, info.width, info.height).ok()?;
+            let size = shot.dimensions();
+            let (raw, width, height) =
+                in_screen_units(shot.into_raw(), size, (info.width, info.height));
+            let gray = Gray::from_bytes(width, height, &raw, 4)?;
+            Some(((info.x, info.y), gray))
+        })
+        .collect()
+}
+
+/// The middle of the first of these pictures that is on screen. Earlier
+/// pictures win, and the screen is captured once however many there are.
+pub fn locate(app: &AppHandle, ids: &[&str], similarity: u32) -> Option<(i32, i32)> {
     let wanted = similarity.clamp(1, 100) as f32 / 100.0;
-    let screens = screenshots::Screen::all().ok()?;
-    for screen in screens {
-        let origin_x = screen.display_info.x;
-        let origin_y = screen.display_info.y;
-        let width = screen.display_info.width;
-        let height = screen.display_info.height;
-        let Ok(shot) = screen.capture_area(0, 0, width, height) else {
-            continue;
-        };
-        let (shot_width, shot_height) = shot.dimensions();
-        let (raw, shot_width, shot_height) =
-            in_screen_units(shot.into_raw(), (shot_width, shot_height), (width, height));
-        let Some(gray) = Gray::from_bytes(shot_width, shot_height, &raw, 4) else {
-            continue;
-        };
-        if let Some(hit) = vision::find(&gray, &needle, wanted) {
-            return Some((
-                origin_x + hit.x + needle.width as i32 / 2,
-                origin_y + hit.y + needle.height as i32 / 2,
-            ));
+    let screens = screens();
+    ids.iter().find_map(|id| {
+        let needle = read_gray(app, id).ok()?;
+        screens.iter().find_map(|((x, y), gray)| {
+            let hit = vision::find(gray, &needle, wanted)?;
+            Some((
+                x + hit.x + needle.width as i32 / 2,
+                y + hit.y + needle.height as i32 / 2,
+            ))
+        })
+    })
+}
+
+/// What a test of a picture block found: the closest match on any screen,
+/// whether or not it is close enough.
+#[derive(serde::Serialize, Clone, Copy, Debug)]
+#[serde(rename_all = "camelCase")]
+pub struct Closest {
+    /// Which of the pictures, counting from zero.
+    pub picture: usize,
+    pub percent: u32,
+    pub area: Rect,
+}
+
+pub fn closest(app: &AppHandle, ids: &[String]) -> Result<Option<Closest>, String> {
+    crate::input::screen_allowed()?;
+    let screens = screens();
+    let mut best: Option<Closest> = None;
+    for (picture, id) in ids.iter().enumerate() {
+        let needle = read_gray(app, id)?;
+        for ((x, y), gray) in &screens {
+            let Some(hit) = vision::find(gray, &needle, -1.0) else {
+                continue;
+            };
+            let percent = (hit.score.max(0.0) * 100.0).floor() as u32;
+            if best.is_none_or(|found| percent > found.percent) {
+                best = Some(Closest {
+                    picture,
+                    percent,
+                    area: Rect {
+                        x: x + hit.x,
+                        y: y + hit.y,
+                        width: needle.width as i32,
+                        height: needle.height as i32,
+                    },
+                });
+            }
         }
     }
-    None
+    Ok(best)
 }
 
 /// A Retina Mac hands back more pixels than the area asked for. The rest of the

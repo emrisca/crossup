@@ -60,9 +60,11 @@ pub fn remap(step: &mut Step, pictures: &HashMap<String, String>, recordings: &H
         }
     };
     match step {
-        Step::WaitImage { image, .. }
-        | Step::ClickImage { image, .. }
-        | Step::AssertImage { image, .. } => picture(image),
+        Step::WaitImage { image, also, .. } | Step::ClickImage { image, also, .. } => {
+            picture(image);
+            also.iter_mut().for_each(picture);
+        }
+        Step::AssertImage { image, .. } => picture(image),
         Step::If {
             condition: Condition::Picture { image, .. },
             ..

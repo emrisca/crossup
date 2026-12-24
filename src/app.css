@@ -1085,3 +1085,27 @@ button.hb__row { cursor: pointer; }
 .hb__timeline-action { display: flex; align-items: center; gap: 8px; padding: 3px 0; border-bottom: 1px solid var(--hairline); font-size: 12px; }
 .hb__timeline-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 input.hb__timeline-delay { width: 70px; }
+
+/* The macro's run settings, folded to one line. */
+.mac__when { margin-bottom: 8px; }
+.mac__when-toggle {
+  display: flex; align-items: center; gap: 8px; width: 100%; padding: 7px 10px;
+  border: 1px solid var(--hairline); border-radius: 6px; background: var(--panel);
+  color: var(--ink); font: inherit; font-size: 12px; cursor: pointer; text-align: left;
+}
+.mac__when-summary { color: var(--ink-3); font-size: 11px; }
+.mac__templates { display: flex; flex-direction: column; gap: 6px; }
+.mac__template {
+  display: flex; flex-direction: column; gap: 2px; padding: 8px 10px; text-align: left;
+  border: 1px solid var(--hairline); border-radius: 6px; background: var(--panel);
+  color: var(--ink); font: inherit; font-size: 12px; cursor: pointer;
+}
+.mac__template:hover { border-color: var(--accent); }
+.mac__template span { color: var(--ink-3); font-size: 11px; }
+.blk__fold {
+  border: none; background: none; padding: 0 2px; cursor: pointer;
+  color: var(--ink-3); font-size: 11px;
+}
+.blk__pictures { flex-basis: 100%; display: flex; flex-wrap: wrap; align-items: center; gap: 7px; }
+.blk--failed { box-shadow: 0 0 0 2px var(--flag); }
+.blk__error { margin: 4px 0 0; font-size: 11px; font-weight: 600; color: var(--flag); }

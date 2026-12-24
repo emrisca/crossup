@@ -152,6 +152,17 @@ export type MacroReport = {
   actions: number;
   /** Lines the run's log blocks wrote, in order. */
   notes: string[];
+  /** The block the run ended on, when it did not reach the end. */
+  at?: string;
+  /** The macro that ran. */
+  macroId?: string;
+};
+
+/** The closest a picture block's pictures came to being on screen. */
+export type Closest = {
+  picture: number;
+  percent: number;
+  area: { x: number; y: number; width: number; height: number };
 };
 
 export type Activity = {
@@ -203,6 +214,8 @@ export type Step =
       kind: "waitImage";
       /** The saved picture's name, or empty before one is picked. */
       image: string;
+      /** Other pictures that count as well, tried in order after `image`. */
+      also?: string[];
       /** How long to keep looking; 0 looks once. */
       timeoutMs: number;
       /** How alike the screen has to look, as a percentage. */
@@ -212,6 +225,7 @@ export type Step =
       /** Find a picture on screen and click it, wherever it is now. */
       kind: "clickImage";
       image: string;
+      also?: string[];
       button: MouseButton;
       timeoutMs: number;
       similarity: number;
@@ -590,7 +604,8 @@ export type PickPurpose =
   | "point"
   | "macro-point"
   | "macro-picture"
-  | "macro-shot";
+  | "macro-shot"
+  | "show";
 
 /** What to draw, and where to put it when it is drawn. */
 export type PickRequest = {
@@ -1908,6 +1923,11 @@ async function mockCall<T>(command: string, args?: Record<string, unknown>): Pro
       ] as T;
     case "debug_state":
       return { path: "0", paused: false, stepping: false } as T;
+    case "test_picture":
+      return { picture: 0, percent: 96, area: { x: 100, y: 100, width: 80, height: 80 } } as T;
+    case "step_aside":
+    case "come_back":
+      return undefined as T;
     case "running_windows":
       // Enough titles to show the suggestions working in a browser.
       return ["Counter-Strike 2", "Notepad", "Visual Studio Code"] as T;

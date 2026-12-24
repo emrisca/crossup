@@ -99,6 +99,15 @@ function Picker() {
     return () => window.removeEventListener("keydown", onKey);
   }, [cancel]);
 
+  // Showing where a picture was found: nothing to pick, gone by itself.
+  useEffect(() => {
+    if (request?.purpose !== "show") return;
+    const id = window.setTimeout(() => {
+      void invoke("picker_cancel").catch(() => undefined);
+    }, 1600);
+    return () => window.clearTimeout(id);
+  }, [request]);
+
   const finish = useCallback((rect: Rect) => {
     if (sent.current) return;
     sent.current = true;
@@ -149,6 +158,23 @@ function Picker() {
           <button type="button" className="picker__button" onClick={cancel}>
             Close
           </button>
+        </div>
+      </div>
+    );
+  }
+
+  if (request.purpose === "show") {
+    return (
+      <div className="picker" onPointerDown={cancel}>
+        {request.zones.map((zone, index) => (
+          <div
+            className="picker__zone picker__zone--found"
+            key={index}
+            style={{ left: zone.x, top: zone.y, width: zone.width, height: zone.height }}
+          />
+        ))}
+        <div className="picker__hint">
+          <span>Found here</span>
         </div>
       </div>
     );

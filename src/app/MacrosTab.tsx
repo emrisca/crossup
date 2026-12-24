@@ -27,6 +27,7 @@ import {
   type PickResult,
   type Picture,
   type PictureUser,
+  type Closest,
   type Step,
   type View,
   MACRO_PROGRAM,
@@ -78,6 +79,68 @@ const BLOCK_GROUPS: { title: string; kinds: Step["kind"][] }[] = [
     ],
   },
 ];
+
+/** Where "get out of the way" is remembered; it is about this window only. */
+const STEP_ASIDE = "crossup.stepAside";
+
+type Template = { title: string; note: string; name: string; steps: () => Step[] };
+
+const click = () => BLOCK_TEMPLATES.clickImage({ timeoutMs: 10000 }) as Step;
+const pause = (ms: number) => BLOCK_TEMPLATES.delay({ ms }) as Step;
+
+const TEMPLATES: Template[] = [
+  { title: "Blank", note: "One short wait to build from.", name: "", steps: () => [pause(250)] },
+  {
+    title: "Click something when it appears",
+    note: "Waits up to 10 seconds for a picture, then clicks it.",
+    name: "Click when it appears",
+    steps: () => [click()],
+  },
+  {
+    title: "Keep clicking while it is there",
+    note: "Clicks a picture again and again until it is gone.",
+    name: "Click until it is gone",
+    steps: () => [
+      {
+        ...(BLOCK_TEMPLATES.while({}) as Extract<Step, { kind: "while" }>),
+        steps: [click(), pause(200)],
+      },
+    ],
+  },
+  {
+    title: "Click whatever shows up",
+    note: "For 30 seconds, clicks any of your pictures as they appear.",
+    name: "Click what shows up",
+    steps: () => [
+      {
+        ...(BLOCK_TEMPLATES.repeatFor({}) as Extract<Step, { kind: "repeatFor" }>),
+        seconds: 30,
+        steps: [click(), pause(100)],
+      },
+    ],
+  },
+  {
+    title: "Press a key over and over",
+    note: "Ten presses, half a second apart.",
+    name: "Repeat a key",
+    steps: () => [
+      {
+        ...(BLOCK_TEMPLATES.repeat({ times: 10 }) as Extract<Step, { kind: "repeat" }>),
+        steps: [BLOCK_TEMPLATES.key({}) as Step, pause(500)],
+      },
+    ],
+  },
+];
+
+type PictureStep = Extract<Step, { kind: "waitImage" | "clickImage" }>;
+
+/** The block with its picture number `slot` set; 0 is the first. */
+function withPicture(step: PictureStep, slot: number, id: string): PictureStep {
+  if (slot === 0) return { ...step, image: id };
+  const also = [...(step.also ?? [])];
+  also[slot - 1] = id;
+  return { ...step, also };
+}
 
 // ── tree surgery, so a drop is one immutable rewrite ───────────────
 
@@ -294,10 +357,14 @@ export function MacrosTab({
 
   const [processes, setProcesses] = useState<string[]>([]);
   const [newOpen, setNewOpen] = useState(false);
+  const [whenOpen, setWhenOpen] = useState(false);
   // Which block is waiting for a spot on the desktop, as a path into the tree,
   // so the answer lands on the block that asked rather than on the first one.
   const [picking, setPicking] = useState<Path | null>(null);
   const pickPath = useRef<Path | null>(null);
+  // Which of a block's pictures is being picked: 0 is the first.
+  const pickSlot = useRef(0);
+  const [pickingSlot, setPickingSlot] = useState(0);
   // Which macro is being dragged in the rail, and the row it would land on.
   const [moving, setMoving] = useState<string | null>(null);
   // Which row a drag would land on, and on which side of it.
@@ -336,9 +403,14 @@ export function MacrosTab({
       .catch(() => undefined);
   }, []);
 
+  const lastReport = useRef("");
+  lastReport.current = activity?.lastMacro ? JSON.stringify(activity.lastMacro) : "";
+
   const push = useCallback(
     (next: Macro) => {
       setDraft(next);
+      // Block positions move with an edit, so an old failure mark would lie.
+      setDismissed(lastReport.current);
       if (timer.current) window.clearTimeout(timer.current);
       // Every keystroke in the name field would otherwise re-register every
       // shortcut on the machine.
@@ -357,10 +429,12 @@ export function MacrosTab({
   }, [draft]);
 
   /** Ask the desktop for a rectangle; the block it belongs to is remembered. */
-  const pickSpot = useCallback((path: Path) => {
+  const pickSpot = useCallback((path: Path, slot = 0) => {
     const step = pickStep(draftRef.current?.steps ?? [], path);
     if (!step) return;
     pickPath.current = path;
+    pickSlot.current = slot;
+    setPickingSlot(slot);
     setPicking(path);
     // A picker that never opened would leave the block waiting for an answer
     // that is not coming, so a failed open puts the button back as it was.
@@ -433,7 +507,11 @@ export function MacrosTab({
             if (step.kind === "waitImage" || step.kind === "clickImage") {
               push({
                 ...current,
-                steps: replaceStep(current.steps, path, { ...step, image: picture.id }),
+                steps: replaceStep(
+                  current.steps,
+                  path,
+                  withPicture(step, pickSlot.current, picture.id),
+                ),
               });
               return;
             }
@@ -545,11 +623,67 @@ export function MacrosTab({
     return () => row.classList.remove("blk--live");
   }, [livePath, paused]);
 
+  const [stepAside, setStepAside] = useState(
+    () => window.localStorage.getItem(STEP_ASIDE) !== "no",
+  );
+  const [countdown, setCountdown] = useState<number | null>(null);
+  const counting = useRef<number | null>(null);
+  const cancelCountdown = useCallback(() => {
+    if (counting.current) window.clearInterval(counting.current);
+    counting.current = null;
+    setCountdown(null);
+  }, []);
+  useEffect(() => cancelCountdown, [cancelCountdown]);
+
+  /** Run with the app out of the way, and bring it back once the run is over. */
+  const runAside = async (definition: Macro) => {
+    await run("save_macro", { definition });
+    await call("step_aside");
+    await new Promise((done) => window.setTimeout(done, 500));
+    try {
+      await run("run_macro", { id: definition.id });
+      for (;;) {
+        await new Promise((done) => window.setTimeout(done, 300));
+        const now = await call<Activity>("activity");
+        if (now.running !== definition.name) break;
+      }
+    } finally {
+      await call("come_back");
+    }
+  };
+
   const start = (command: "run_macro" | "debug_macro") => {
     if (!draft || !view.macros_enabled) return;
     onError(null);
-    void run("save_macro", { definition: draft }).then(() => run(command, { id: draft.id }));
+    setDismissed("");
+    const definition = draft;
+    if (command === "run_macro" && stepAside) {
+      let left = 3;
+      setCountdown(left);
+      counting.current = window.setInterval(() => {
+        left -= 1;
+        if (left > 0) {
+          setCountdown(left);
+          return;
+        }
+        cancelCountdown();
+        void runAside(definition).catch((reason) => onError(String(reason)));
+      }, 1000);
+      return;
+    }
+    void run("save_macro", { definition }).then(() => run(command, { id: definition.id }));
   };
+
+  // Where the last run of this macro gave up, until the macro is edited.
+  const report = activity?.lastMacro ?? null;
+  const reportKey = report ? JSON.stringify(report) : "";
+  const [dismissed, setDismissed] = useState("");
+  const mine = report && draft && report.macroId === draft.id && reportKey !== dismissed;
+  const reason = mine ? report.stopReason.slice(report.stopReason.indexOf(": ") + 2) : "";
+  const failed =
+    mine && !runningThis && report.at && reason !== "Stopped"
+      ? { path: report.at, reason }
+      : null;
 
   /**
    * Open the macro a picture is used in, and put that block in view.
@@ -598,17 +732,15 @@ export function MacrosTab({
     void run("reorder_macros", { ids });
   };
 
-  const newMacro = () => {
+  const newMacro = (template = TEMPLATES[0]) => {
     const id = `macro-${Date.now().toString(36)}`;
     const definition: Macro = {
       id,
-      name: `Macro ${view.macros.length + 1}`,
+      name: template.name || `Macro ${view.macros.length + 1}`,
       hotkey: "",
       onlyWhen: "",
       enabled: true,
-      steps: [
-        BLOCK_TEMPLATES.delay({ ms: 250 }) as Step,
-      ],
+      steps: template.steps(),
     };
     setSelectedId(id);
     sent.current = JSON.stringify(definition);
@@ -753,8 +885,9 @@ export function MacrosTab({
                   onChange={(event) => push({ ...draft, name: event.target.value })}
                 />
                 <p className="hb__sub">
-                  {countBlocks(draft.steps)} block{draft.steps.length === 1 ? "" : "s"}
+                  {countBlocks(draft.steps)} block{countBlocks(draft.steps) === 1 ? "" : "s"}
                   {selected?.problem ? ` · ${selected.problem}` : ""}
+                  {mine && !runningThis ? ` · Last run: ${reason}` : ""}
                 </p>
               </div>
               <span className="hb__spacer" />
@@ -797,13 +930,34 @@ export function MacrosTab({
                     onClick={() => start("debug_macro")}>
                     Step through
                   </Button>
-                  <Button type="button" disabled={!view.macros_enabled} onClick={() => start("run_macro")}>
-                    Run macro
-                  </Button>
+                  {countdown === null ? (
+                    <Button type="button" disabled={!view.macros_enabled} onClick={() => start("run_macro")}>
+                      Run macro
+                    </Button>
+                  ) : (
+                    <Button type="button" variant="destructive" onClick={cancelCountdown}>
+                      Cancel ({countdown})
+                    </Button>
+                  )}
                 </>
               )}
             </div>
 
+            <div className="mac__when">
+              <button
+                type="button"
+                className="mac__when-toggle"
+                aria-expanded={whenOpen}
+                onClick={() => setWhenOpen((open) => !open)}
+              >
+                <span aria-hidden="true">{whenOpen ? "▾" : "▸"}</span> When it runs
+                <span className="mac__when-summary">
+                  {draft.hotkey || "no shortcut"} · {draft.onlyWhen || "anywhere"} ·{" "}
+                  {draft.enabled ? "enabled" : "disabled"}
+                </span>
+              </button>
+            </div>
+            {whenOpen && (
             <Card title="When it runs" tight>
               <div className="hb__rows">
                 <Line
@@ -826,6 +980,19 @@ export function MacrosTab({
                     onChange={(event) => push({ ...draft, onlyWhen: event.target.value })}
                   />
                 </Line>
+                <Line
+                  label="Get out of the way"
+                  note="Run macro counts down from 3, hides Crossup, and brings it back afterwards."
+                >
+                  <Switch
+                    checked={stepAside}
+                    label="Get out of the way"
+                    onChange={(checked) => {
+                      window.localStorage.setItem(STEP_ASIDE, checked ? "yes" : "no");
+                      setStepAside(checked);
+                    }}
+                  />
+                </Line>
                 <Line label="Enabled" note="A disabled macro keeps its blocks and ignores its shortcut.">
                   <Switch
                     checked={draft.enabled}
@@ -841,10 +1008,14 @@ export function MacrosTab({
               </datalist>
             </Card>
 
+            )}
+
             <BlockBuilder
               keys={view.keys}
               steps={draft.steps}
               picking={picking}
+              pickingSlot={pickingSlot}
+              failed={failed}
               onPick={pickSpot}
               onChange={(steps) => push({ ...draft, steps })}
             />
@@ -878,7 +1049,7 @@ export function MacrosTab({
               anywhere.
             </p>
             <div className="hb__row-actions" style={{ justifyContent: "center", marginTop: 14 }}>
-              <Button type="button" onClick={newMacro}>
+              <Button type="button" onClick={() => setNewOpen(true)}>
                 New macro
               </Button>
             </div>
@@ -889,8 +1060,8 @@ export function MacrosTab({
       <NewMacroDialog
         open={newOpen}
         onClose={() => setNewOpen(false)}
-        onCreate={() => {
-          newMacro();
+        onCreate={(template) => {
+          newMacro(template);
           setNewOpen(false);
         }}
       />
@@ -905,28 +1076,34 @@ function NewMacroDialog({
 }: {
   open: boolean;
   onClose: () => void;
-  onCreate: () => void;
+  onCreate: (template: Template) => void;
 }) {
   return (
     <Modal
       open={open}
       onClose={onClose}
       title="New macro"
-      description="Drag blocks in. Nothing runs until you press Run."
+      description="Start blank or from a common job. Nothing runs until you press Run."
       maxWidth={420}
       footer={
-        <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-          <Button variant="outline" size="sm" type="button" onClick={onClose}>
-            Cancel
-          </Button>
-          <span className="hb__spacer" />
-          <Button type="button" onClick={onCreate}>
-            Create
-          </Button>
-        </div>
+        <Button variant="outline" size="sm" type="button" onClick={onClose}>
+          Cancel
+        </Button>
       }
     >
-      
+      <div className="mac__templates">
+        {TEMPLATES.map((template) => (
+          <button
+            key={template.title}
+            type="button"
+            className="mac__template"
+            onClick={() => onCreate(template)}
+          >
+            <strong>{template.title}</strong>
+            <span>{template.note}</span>
+          </button>
+        ))}
+      </div>
     </Modal>
   );
 }
@@ -945,17 +1122,24 @@ type Drag =
 
 type Drop = { parent: Path; index: number };
 
+/** The block the last run gave up on, and why. */
+type Failure = { path: string; reason: string } | null;
+
 function BlockBuilder({
   keys,
   steps,
   picking,
+  pickingSlot,
+  failed,
   onPick,
   onChange,
 }: {
   keys: View["keys"];
   steps: Step[];
   picking: Path | null;
-  onPick: (path: Path) => void;
+  pickingSlot: number;
+  failed: Failure;
+  onPick: (path: Path, slot?: number) => void;
   onChange: (steps: Step[]) => void;
 }) {
   const [drag, setDrag] = useState<Drag | null>(null);
@@ -965,6 +1149,8 @@ function BlockBuilder({
   // line above it instead.
   const [paletteGroup, setPaletteGroup] = useState(0);
   const shownGroup = BLOCK_GROUPS[paletteGroup] ?? BLOCK_GROUPS[0];
+  // Held by the block itself rather than by position, so a moved block stays shut.
+  const [closed, setClosed] = useState<ReadonlySet<Step>>(() => new Set());
 
   /**
    * Stop believing a drag is in flight when one ends somewhere this cannot feel
@@ -1098,6 +1284,15 @@ function BlockBuilder({
         <span className="pal__hint">Drag a block into the macro, or click to add it at the end.</span>
       </div>
 
+      {steps.length > 1 && (
+        <div className="hb__row-actions" style={{ marginTop: 10, justifyContent: "flex-end" }}>
+          <Button variant="ghost" size="custom" type="button" className="hb__mini"
+            onClick={() => setClosed(closed.size ? new Set() : new Set(steps))}>
+            {closed.size ? "Expand all" : "Collapse all"}
+          </Button>
+        </div>
+      )}
+
       <div className="blk__list" style={{ marginTop: 12 }}>
         {steps.map((step, index) => (
           <BlockNode
@@ -1107,6 +1302,22 @@ function BlockBuilder({
             depth={0}
             keys={keys}
             picking={picking}
+            pickingSlot={pickingSlot}
+            failed={failed}
+            closed={closed}
+            onToggle={(block) =>
+              setClosed((was) => {
+                const next = new Set(was);
+                if (!next.delete(block)) next.add(block);
+                return next;
+              })
+            }
+            onDuplicate={(path) => {
+              const original = pickStep(steps, path);
+              const at = path[path.length - 1];
+              if (!original || typeof at !== "number") return;
+              onChange(insertStep(steps, path.slice(0, -1), at + 1, structuredClone(original)));
+            }}
             onPick={onPick}
             drag={drag}
             drop={drop}
@@ -1140,6 +1351,11 @@ function BlockNode({
   depth,
   keys,
   picking,
+  pickingSlot,
+  failed,
+  closed,
+  onToggle,
+  onDuplicate,
   onPick,
   drag,
   drop,
@@ -1155,7 +1371,12 @@ function BlockNode({
   depth: number;
   keys: View["keys"];
   picking: Path | null;
-  onPick: (path: Path) => void;
+  pickingSlot: number;
+  failed: Failure;
+  closed: ReadonlySet<Step>;
+  onToggle: (step: Step) => void;
+  onDuplicate: (path: Path) => void;
+  onPick: (path: Path, slot?: number) => void;
   drag: Drag | null;
   drop: Drop | null;
   setDrag: (drag: Drag | null) => void;
@@ -1169,6 +1390,8 @@ function BlockNode({
   const index = typeof tail === "number" ? tail : 0;
   const parent = path.slice(0, -1);
   const isRepeat = isLoop(step);
+  const shut = closed.has(step);
+  const broke = failed?.path === path.join(".") ? failed : null;
   const dragging = drag?.source === "tree" && samePath(drag.path, path);
 
   /** Which third of the row the pointer is over decides where it lands. */
@@ -1196,7 +1419,7 @@ function BlockNode({
           over the row would sit over the grip as well, so a drag the builder
           failed to notice would leave nothing to pick the block up by. */}
       <div
-        className={`blk${dragging ? " blk--dragging" : ""}`}
+        className={`blk${dragging ? " blk--dragging" : ""}${broke ? " blk--failed" : ""}`}
         data-blk={path.join(".")}
         onDragOver={
           drag && !dragging
@@ -1226,6 +1449,15 @@ function BlockNode({
             >
               ⠿
             </span>
+            <button
+              type="button"
+              className="blk__fold"
+              aria-expanded={!shut}
+              aria-label={`${shut ? "Expand" : "Collapse"} the ${blockTitle(step)} block`}
+              onClick={() => onToggle(step)}
+            >
+              {shut ? "▸" : "▾"}
+            </button>
             <span className="blk__title">{blockTitle(step)}</span>
             <span className="hb__spacer" />
             <div className="blk__buttons">
@@ -1248,6 +1480,15 @@ function BlockNode({
               <Button variant="ghost" size="custom"
                 type="button"
                 className="hb__delete"
+                aria-label={`Duplicate the ${blockTitle(step)} block`}
+                title="Duplicate"
+                onClick={() => onDuplicate(path)}
+              >
+                ⧉
+              </Button>
+              <Button variant="ghost" size="custom"
+                type="button"
+                className="hb__delete"
                 aria-label={`Remove the ${blockTitle(step)} block`}
                 onClick={() => onRemove(path)}
               >
@@ -1256,18 +1497,22 @@ function BlockNode({
             </div>
           </div>
           <p className="blk__summary">{stepSummary(step, keys)}</p>
-          <BlockFields
-            step={step}
-            keys={keys}
-            picking={Boolean(picking && samePath(picking, path))}
-            onPick={() => onPick(path)}
-            onReplace={(next) => onReplace(path, next)}
-          />
+          {broke && <p className="blk__error" role="alert">Stopped here: {broke.reason}</p>}
+          {!shut && (
+            <BlockFields
+              step={step}
+              keys={keys}
+              picking={Boolean(picking && samePath(picking, path))}
+              pickingSlot={pickingSlot}
+              onPick={(slot) => onPick(path, slot)}
+              onReplace={(next) => onReplace(path, next)}
+            />
+          )}
         </div>
 
       </div>
 
-      {branchAreas(step, path).map((area) => (
+      {(shut ? [] : branchAreas(step, path)).map((area) => (
         <div
           key={area.key}
           className={`blk__children${drop && samePath(drop.parent, area.parent) ? " blk__children--active" : ""}`}
@@ -1281,6 +1526,11 @@ function BlockNode({
               depth={depth + 1}
               keys={keys}
               picking={picking}
+              pickingSlot={pickingSlot}
+              failed={failed}
+              closed={closed}
+              onToggle={onToggle}
+              onDuplicate={onDuplicate}
               onPick={onPick}
               drag={drag}
               drop={drop}
@@ -1554,7 +1804,7 @@ function PictureField({
             {image ? "the picture is missing, pick it again" : "No picture yet"}
           </span>
         )}
-        <Button variant="ghost" size="custom" type="button" className="hb__mini" disabled={picking} onClick={onPick}>
+        <Button variant="ghost" size="custom" type="button" className="hb__mini" disabled={picking} onClick={() => onPick()}>
           {picking ? "Waiting for the screen…" : src ? "Pick another…" : "Pick picture…"}
         </Button>
         <Button variant="ghost" size="custom" type="button" className="hb__mini" onClick={() => setOpen((was) => !was)}>
@@ -1629,6 +1879,93 @@ function PictureField({
           )}
         </div>
       )}
+    </>
+  );
+}
+
+/** A block's pictures, any of which counts, and a way to try them. */
+function PictureList({
+  step,
+  picking,
+  pickingSlot,
+  onPick,
+  onReplace,
+}: {
+  step: PictureStep;
+  picking: boolean;
+  pickingSlot: number;
+  onPick: (slot?: number) => void;
+  onReplace: (step: Step) => void;
+}) {
+  const also = step.also ?? [];
+  return (
+    <>
+      {[step.image, ...also].map((image, slot) => (
+        <div className="blk__pictures" key={slot}>
+          {slot > 0 && <span className="hb__field-label">or</span>}
+          <PictureField
+            image={image}
+            picking={picking && pickingSlot === slot}
+            onPick={() => onPick(slot)}
+            onChoose={(id) => onReplace(withPicture(step, slot, id))}
+          />
+          {slot > 0 && (
+            <Button variant="ghost" size="custom" type="button" className="hb__delete"
+              aria-label="Stop looking for this picture"
+              onClick={() => onReplace({ ...step, also: also.filter((_, at) => at !== slot - 1) })}>
+              ×
+            </Button>
+          )}
+        </div>
+      ))}
+      <div className="blk__pictures">
+        <Button variant="ghost" size="custom" type="button" className="hb__mini"
+          onClick={() => onReplace({ ...step, also: [...also, ""] })}>
+          + Or another picture
+        </Button>
+        <PictureTest images={[step.image, ...also]} similarity={step.similarity} />
+      </div>
+    </>
+  );
+}
+
+/** Look now, say how close it comes, and outline it when it is there. */
+function PictureTest({ images, similarity }: { images: string[]; similarity: number }) {
+  const [result, setResult] = useState("");
+  const [busy, setBusy] = useState(false);
+  const chosen = images.filter(Boolean);
+  useEffect(() => setResult(""), [images.join(), similarity]);
+
+  const test = async () => {
+    setBusy(true);
+    setResult("");
+    try {
+      const found = await call<Closest | null>("test_picture", { images: chosen });
+      if (!found) {
+        setResult("Nothing to compare against on screen");
+      } else if (found.percent < similarity) {
+        setResult(`Not found: closest is ${found.percent}%, needs ${similarity}%`);
+      } else {
+        const which = chosen.length > 1 ? `picture ${found.picture + 1}, ` : "";
+        setResult(`Found (${which}${found.percent}% match)`);
+        await pickRegion({ purpose: "show", index: 0, zones: [found.area], points: [] });
+      }
+    } catch (reason) {
+      setResult(String(reason));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <>
+      <Button variant="ghost" size="custom" type="button" className="hb__mini"
+        disabled={busy || chosen.length === 0}
+        title="Look for it on screen now, with Crossup hidden"
+        onClick={() => void test()}>
+        {busy ? "Looking…" : "Test"}
+      </Button>
+      {result && <span className="blk__hint" role="status">{result}</span>}
     </>
   );
 }
@@ -1878,10 +2215,11 @@ function ConditionFields({
       />
       {condition.kind === "picture" ? (
         <>
+          <PictureTest images={[condition.image]} similarity={condition.similarity} />
           <PictureField
             image={condition.image}
             picking={picking}
-            onPick={onPick}
+            onPick={() => onPick()}
             onChoose={(id) => onChange({ ...condition, image: id })}
           />
           <SimilarityField
@@ -1908,6 +2246,7 @@ function BlockFields({
   step,
   keys,
   picking,
+  pickingSlot,
   onPick,
   onReplace,
 }: {
@@ -1915,7 +2254,8 @@ function BlockFields({
   keys: View["keys"];
   /** This block is the one waiting for a spot on screen. */
   picking: boolean;
-  onPick: () => void;
+  pickingSlot: number;
+  onPick: (slot?: number) => void;
   onReplace: (step: Step) => void;
 }) {
   switch (step.kind) {
@@ -2025,7 +2365,7 @@ function BlockFields({
               type="button"
               className="hb__mini"
               disabled={picking}
-              onClick={onPick}
+              onClick={() => onPick()}
             >
               {picking ? "Waiting for a spot…" : "Pick spot…"}
             </Button>
@@ -2110,7 +2450,7 @@ function BlockFields({
                   type="button"
                   className="hb__mini"
                   disabled={picking}
-                  onClick={onPick}
+                  onClick={() => onPick()}
                 >
                   {picking ? "Waiting for a spot…" : "Pick spot…"}
                 </Button>
@@ -2187,11 +2527,12 @@ function BlockFields({
     case "waitImage":
       return (
         <div className="blk__fields">
-          <PictureField
-            image={step.image}
+          <PictureList
+            step={step}
             picking={picking}
+            pickingSlot={pickingSlot}
             onPick={onPick}
-            onChoose={(id) => onReplace({ ...step, image: id })}
+            onReplace={onReplace}
           />
           <NumberField
             label="Wait up to"
@@ -2210,11 +2551,12 @@ function BlockFields({
     case "clickImage":
       return (
         <div className="blk__fields">
-          <PictureField
-            image={step.image}
+          <PictureList
+            step={step}
             picking={picking}
+            pickingSlot={pickingSlot}
             onPick={onPick}
-            onChoose={(id) => onReplace({ ...step, image: id })}
+            onReplace={onReplace}
           />
           <SegmentedControl
             label="Mouse button"
@@ -2397,7 +2739,7 @@ function BlockFields({
             y={step.y}
             onChange={(x, y) => onReplace({ ...step, x, y })}
           />
-          <Button variant="ghost" size="custom" type="button" className="hb__mini" disabled={picking} onClick={onPick}>
+          <Button variant="ghost" size="custom" type="button" className="hb__mini" disabled={picking} onClick={() => onPick()}>
             {picking ? "Waiting for a spot…" : "Pick spot…"}
           </Button>
           <SegmentedControl
@@ -2485,10 +2827,11 @@ function BlockFields({
     case "assertImage":
       return (
         <div className="blk__fields">
+          <PictureTest images={[step.image]} similarity={step.similarity} />
           <PictureField
             image={step.image}
             picking={picking}
-            onPick={onPick}
+            onPick={() => onPick()}
             onChoose={(id) => onReplace({ ...step, image: id })}
           />
           <SimilarityField
@@ -2631,7 +2974,7 @@ function BlockFields({
             onChange={(event) => onReplace({ ...step, name: event.target.value })}
           />
           <span className="hb__field-label">name</span>
-          <Button variant="ghost" size="custom" type="button" className="hb__mini" disabled={picking} onClick={onPick}>
+          <Button variant="ghost" size="custom" type="button" className="hb__mini" disabled={picking} onClick={() => onPick()}>
             {picking ? "Waiting for an area…" : "Pick area…"}
           </Button>
           <NumberField
