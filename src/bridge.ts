@@ -1648,10 +1648,6 @@ async function mockCall<T>(command: string, args?: Record<string, unknown>): Pro
       break;
     case "start_clicker": {
       const settings = mock.clicker;
-      // A rate that would be refused for real is refused here too.
-      if (clicksPerSecond(settings) > 1_000) {
-        return Promise.reject("that is more clicks per second than Windows can pace");
-      }
       mockStart(
         "clicker",
         clicksPerSecond(settings),

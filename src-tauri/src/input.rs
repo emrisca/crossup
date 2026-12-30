@@ -368,6 +368,38 @@ pub fn key_tap(scan: u16, shift: bool) -> bool {
     }
 }
 
+/// Many clicks in one call, which is how rates past one a millisecond are
+/// reached. Returns how many whole clicks Windows accepted.
+pub fn click_many(button: MouseButton, count: u32) -> u32 {
+    let (down, up) = button.flags();
+    let one = [
+        mouse_input(0, 0, 0, down),
+        mouse_input(0, 0, 0, up),
+    ];
+    send_many(&one, count)
+}
+
+pub fn key_tap_many(scan: u16, shift: bool, count: u32) -> u32 {
+    let down = key_input(scan, false, false);
+    let up = key_input(scan, true, false);
+    if shift && scan != 0x2A {
+        send_many(&[key_input(0x2A, false, false), down, up, key_input(0x2A, true, false)], count)
+    } else {
+        send_many(&[down, up], count)
+    }
+}
+
+fn send_many(one: &[INPUT], count: u32) -> u32 {
+    let inputs: Vec<INPUT> = one.iter().copied().cycle().take(one.len() * count as usize).collect();
+    let sent = send(&inputs);
+    let cut = sent % one.len();
+    if cut > 0 {
+        // Partway through a tap: send what releases it.
+        send(&one[cut.max(one.len() / 2)..]);
+    }
+    (sent / one.len()) as u32
+}
+
 // Windows reports how many ordered events it accepted. Recover a partially
 // injected press by sending only the remaining releases.
 fn send_tap(inputs: &[INPUT]) -> bool {

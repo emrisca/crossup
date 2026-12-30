@@ -220,11 +220,13 @@ impl Default for Targets {
     }
 }
 
-/// Hardest rate a run may be configured for, counted as *clicks* (so a double
-/// click carries twice its rate). Windows bottoms out near here; above it the
-/// achieved figure stops meaning anything, which is why it is refused rather
-/// than quietly missed.
-pub const MAX_CPS: f64 = 1_000.0;
+/// There is no limit on the rate. Above one click a millisecond the engine stops
+/// pacing single clicks and sends bursts; this caps one burst, so the stop keys
+/// are read again between any two of them.
+const MAX_BURST: u32 = 500;
+
+/// The shortest interval the maths will produce. Only guards against zero.
+const MIN_CYCLE_MS: f64 = 1e-9;
 
 #[derive(Serialize, Deserialize, Clone, PartialEq, Debug)]
 #[serde(rename_all = "camelCase")]
@@ -318,7 +320,8 @@ pub fn clicks_per_second(settings: &ClickerSettings) -> f64 {
         0.0
     };
     let per_cycle = if settings.double_click { 2.0 } else { 1.0 };
-    rate * per_cycle * 1_000.0 / settings.rate_unit.milliseconds()
+    // Kept finite, because an infinity reaches the window as `null`.
+    (rate * per_cycle * 1_000.0 / settings.rate_unit.milliseconds()).min(f64::MAX)
 }
 
 /// Milliseconds between click *cycles*. With a double click set, one cycle
@@ -330,7 +333,7 @@ pub fn cycle_ms(settings: &ClickerSettings) -> f64 {
     } else {
         1.0
     };
-    (unit / rate).max(1.0)
+    (unit / rate).max(MIN_CYCLE_MS)
 }
 
 /// How long the press is held inside a cycle, in milliseconds.
@@ -343,7 +346,7 @@ pub fn hold_ms(settings: &ClickerSettings, cycle: f64) -> f64 {
 
 /// Milliseconds between a double click's two presses, kept inside its cycle.
 pub fn double_gap_ms(settings: &ClickerSettings, cycle: f64) -> f64 {
-    let room = (cycle - 1.0).max(1.0);
+    let room = (cycle - 1.0).max(0.0);
     f64::from(settings.double_click_gap_ms).clamp(0.0, room)
 }
 
@@ -351,12 +354,6 @@ pub fn double_gap_ms(settings: &ClickerSettings, cycle: f64) -> f64 {
 pub fn validate(settings: &ClickerSettings) -> Result<(), String> {
     if !settings.rate.is_finite() || settings.rate <= 0.0 {
         return Err("the rate has to be a number above zero".to_string());
-    }
-    let cps = clicks_per_second(settings);
-    if cps > MAX_CPS {
-        return Err(format!(
-            "that works out to {cps:.0} clicks per second; the most Windows will pace is {MAX_CPS:.0}"
-        ));
     }
     if settings.input == ClickInput::Keyboard && settings.key_scan == 0 {
         return Err("pick a key to press".to_string());
@@ -616,7 +613,7 @@ pub fn jittered_cycle_ms(settings: &ClickerSettings, rng: &mut Rng) -> f64 {
     if spread <= 0.0 {
         return cycle;
     }
-    (cycle * (1.0 + rng.next_signed() * spread)).max(1.0)
+    (cycle * (1.0 + rng.next_signed() * spread)).max(MIN_CYCLE_MS)
 }
 
 /// Round-robin over the click points, each served its own number of clicks.
@@ -709,6 +706,10 @@ pub trait Machine {
     fn release(&mut self, source: Source);
     /// A complete press/release pair. False if Windows could not insert it.
     fn tap(&mut self, source: Source) -> bool;
+    /// Several taps at once. Returns how many went in.
+    fn tap_many(&mut self, source: Source, count: u32) -> u32 {
+        (0..count).take_while(|_| self.tap(source)).count() as u32
+    }
     /// Move the cursor; a `duration_ms` of 0 jumps straight there.
     fn move_to(&mut self, x: i32, y: i32, duration_ms: u32);
     fn cursor(&mut self) -> (i32, i32);
@@ -812,6 +813,13 @@ impl Machine for WindowsMachine {
         match source {
             Source::Mouse(button) => input::click(button),
             Source::Key { scan, shift } => input::key_tap(scan, shift),
+        }
+    }
+
+    fn tap_many(&mut self, source: Source, count: u32) -> u32 {
+        match source {
+            Source::Mouse(button) => input::click_many(button, count),
+            Source::Key { scan, shift } => input::key_tap_many(scan, shift, count),
         }
     }
 
@@ -920,6 +928,10 @@ impl Progress {
 /// How often the failsafes and the target list are re-checked while waiting.
 const CHECK_MS: f64 = 20.0;
 
+/// The least time between two looks at the cursor and the program in front.
+/// Looking before every click would cost more than the click at high rates.
+const GUARD_MS: f64 = 5.0;
+
 /// Run until stopped, limited, or failed safe.
 pub fn run(
     settings: &ClickerSettings,
@@ -932,6 +944,8 @@ pub fn run(
     let source = Source::of(settings);
     let check_screen_bounds = settings.edge_stop.enabled || settings.corner_stop.enabled;
     let plain_tap = hold <= 0.0 && !settings.double_click && settings.points.is_empty();
+    let per_click = cycle / if settings.double_click { 2.0 } else { 1.0 };
+    let burst = hold <= 0.0 && settings.points.is_empty() && per_click < 1.0;
     let mut rng = Rng::from_clock();
     let mut rotation = PointRotation::new(&settings.points);
     let start = machine.now_ms();
@@ -944,6 +958,10 @@ pub fn run(
     let mut due = start + jittered_cycle_ms(settings, &mut rng);
     // Whether a pause zone is holding the run right now.
     let mut held = false;
+    let mut guarded_at = f64::NEG_INFINITY;
+    // Burst bookkeeping: clicks earned by the time that has passed.
+    let mut owed = 0.0;
+    let mut burst_at = due - cycle;
 
     loop {
         if stop.load(Ordering::Relaxed) {
@@ -969,14 +987,19 @@ pub fn run(
             break;
         }
 
+        let guard_now = now - guarded_at >= GUARD_MS;
+        if guard_now {
+            guarded_at = now;
+        }
+
         // Then the cursor failsafes: reaching for the mouse is the other way a
         // runaway run is stopped by hand.
-        let cursor = if check_screen_bounds || settings.zones_enabled {
+        let cursor = if guard_now && (check_screen_bounds || settings.zones_enabled) {
             machine.cursor()
         } else {
             (0, 0)
         };
-        let zone = if settings.zones_enabled {
+        let zone = if guard_now && settings.zones_enabled {
             zone_at(cursor, &settings.stop_zones)
         } else {
             None
@@ -988,7 +1011,7 @@ pub fn run(
             reason = format!("Stopped — the cursor entered zone {}", index + 1);
             break;
         }
-        if check_screen_bounds {
+        if guard_now && check_screen_bounds {
             if let Some(hit) = failsafe(cursor, &machine.monitors(), settings) {
                 reason = format!("Stopped — {hit}");
                 break;
@@ -997,7 +1020,7 @@ pub fn run(
 
         // A target list pauses rather than stops, because the run is meant to
         // continue when the program comes back to the front.
-        if settings.targets.enabled && !target_allows(&settings.targets, &machine.foreground()) {
+        if guard_now && settings.targets.enabled && !target_allows(&settings.targets, &machine.foreground()) {
             held = true;
             let resume = machine.now_ms() + CHECK_MS;
             if !machine.wait_until(resume, &stop) {
@@ -1022,6 +1045,7 @@ pub fn run(
         if held {
             held = false;
             due = machine.now_ms() + jittered_cycle_ms(settings, &mut rng);
+            burst_at = machine.now_ms();
         }
 
         let now = machine.now_ms();
@@ -1034,6 +1058,30 @@ pub fn run(
             if !machine.wait_until(due.min(now + CHECK_MS).min(limit), &stop) {
                 break;
             }
+            continue;
+        }
+
+        if burst {
+            let each = jittered_cycle_ms(settings, &mut rng) * per_click / cycle;
+            owed = (owed + (now - burst_at) / each).min(f64::from(MAX_BURST));
+            burst_at = now;
+            let mut count = owed as u32;
+            if settings.max_clicks > 0 {
+                count = i64::from(count).min(settings.max_clicks - clicks) as u32;
+            }
+            if count > 0 {
+                let sent = machine.tap_many(source, count);
+                clicks += i64::from(sent);
+                owed -= f64::from(sent);
+                progress.set_clicks(clicks);
+                if sent < count {
+                    reason = "Stopped — Windows did not accept the input".into();
+                    break;
+                }
+            }
+            // A millisecond between bursts, and a sliver of one even when
+            // sending takes longer, so real input still gets through.
+            due = (now + 1.0).max(machine.now_ms() + 0.25);
             continue;
         }
 
@@ -2143,23 +2191,28 @@ mod tests {
     }
 
     #[test]
+    fn any_rate_is_accepted_and_bursts_keep_up_with_it() {
+        let fast = steady(20_000.0);
+        assert!(validate(&fast).is_ok());
+        assert_eq!(cycle_ms(&fast), 0.05);
+        let outcome = Fake::new(100.0).run(&fast);
+        assert!((1_900..=2_100).contains(&outcome.clicks), "{}", outcome.clicks);
+
+        assert!(validate(&steady(f64::MAX)).is_ok());
+        assert!(clicks_per_second(&steady(f64::MAX)).is_finite());
+    }
+
+    #[test]
+    fn a_burst_stops_exactly_on_the_click_limit() {
+        let outcome = Fake::new(1_000.0).run(&ClickerSettings {
+            max_clicks: 1_234,
+            ..steady(1_000_000.0)
+        });
+        assert_eq!(outcome.clicks, 1_234);
+    }
+
+    #[test]
     fn impossible_settings_are_refused_with_a_reason() {
-        let too_fast = ClickerSettings {
-            rate: 1_500.0,
-            ..ClickerSettings::default()
-        };
-        assert!(validate(&too_fast).is_err());
-
-        // A double click doubles the rate, so 600 per second is 1200 clicks.
-        let doubled = ClickerSettings {
-            rate: 600.0,
-            double_click: true,
-            ..ClickerSettings::default()
-        };
-        assert!(validate(&doubled).is_err(), "1200 clicks a second is past the ceiling");
-
-        // The same rate as a single click is fine.
-        assert!(validate(&ClickerSettings { rate: 600.0, ..ClickerSettings::default() }).is_ok());
 
         let zero = ClickerSettings {
             rate: 0.0,

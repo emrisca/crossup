@@ -64,7 +64,9 @@ const duration = (ms: number): string => {
   if (!Number.isFinite(ms) || ms <= 0) return "0 ms";
   if (ms >= 60_000) return `${(ms / 60_000).toFixed(1)} min`;
   if (ms >= 1_000) return `${(ms / 1_000).toFixed(1)} s`;
-  return ms >= 10 ? `${Math.round(ms)} ms` : `${ms.toFixed(1)} ms`;
+  if (ms >= 10) return `${Math.round(ms)} ms`;
+  if (ms >= 1) return `${ms.toFixed(1)} ms`;
+  return `${Number((ms * 1_000).toPrecision(2))} µs`;
 };
 
 /** The gap between clicks at a rate, for the readout above the run. */
@@ -157,7 +159,7 @@ export function AutoClickerTab({
 
   const running = activity?.running === "clicker";
   const cps = clicksPerSecond(draft);
-  const tooFast = cps > 1_000;
+  const bursting = cps > 1_000;
   const cycle = cycleMs(draft);
 
   /**
@@ -281,7 +283,7 @@ export function AutoClickerTab({
             <h1 className="hb__title">Auto clicker</h1>
             <p className="hb__sub">
               {cps > 0
-                ? `${cps.toFixed(cps < 10 ? 1 : 0)} clicks a second · one every ${interval(cps)}`
+                ? `${cps.toLocaleString(undefined, { maximumFractionDigits: cps < 10 ? 1 : 0 })} clicks a second · one every ${interval(cps)}`
                 : "pick a rate"}
               {draft.doubleClick ? " · two clicks a cycle" : ""}
             </p>
@@ -330,9 +332,10 @@ export function AutoClickerTab({
 
         {!view.clicker_enabled && <p className="hb__warn">Enable Auto clicker in the Tools menu to start.</p>}
 
-        {tooFast && (
+        {bursting && (
           <p className="hb__warn">
-            The clicker accepts up to 1,000 clicks per second.
+            Above 1,000 a second the clicks go out in bursts, and programs may lag behind them.
+            Press Esc three times to stop.
           </p>
         )}
 
