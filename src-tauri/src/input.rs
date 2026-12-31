@@ -20,7 +20,7 @@ use windows::Win32::Graphics::Gdi::{
 };
 use windows::Win32::UI::Input::KeyboardAndMouse::{
     GetAsyncKeyState,
-    SendInput, INPUT, INPUT_0, INPUT_KEYBOARD, INPUT_MOUSE, KEYBDINPUT,
+    GetLastInputInfo, LASTINPUTINFO, SendInput, INPUT, INPUT_0, INPUT_KEYBOARD, INPUT_MOUSE, KEYBDINPUT,
     KEYBD_EVENT_FLAGS, KEYEVENTF_EXTENDEDKEY, KEYEVENTF_KEYUP, KEYEVENTF_SCANCODE,
     KEYEVENTF_UNICODE, MOUSEEVENTF_ABSOLUTE, MOUSEEVENTF_LEFTDOWN, MOUSEEVENTF_LEFTUP,
     MOUSEEVENTF_MIDDLEDOWN, MOUSEEVENTF_MIDDLEUP, MOUSEEVENTF_MOVE, MOUSEEVENTF_RIGHTDOWN,
@@ -295,6 +295,20 @@ pub fn cursor_position() -> (i32, i32) {
         let _ = GetCursorPos(&mut point);
     }
     (point.x, point.y)
+}
+
+/// Milliseconds since the last mouse or keyboard input of any kind.
+pub fn idle_ms() -> u32 {
+    let mut last = LASTINPUTINFO {
+        cbSize: std::mem::size_of::<LASTINPUTINFO>() as u32,
+        dwTime: 0,
+    };
+    unsafe {
+        if !GetLastInputInfo(&mut last).as_bool() {
+            return u32::MAX;
+        }
+        windows::Win32::System::SystemInformation::GetTickCount().wrapping_sub(last.dwTime)
+    }
 }
 
 /// Whether Escape is physically down right now.

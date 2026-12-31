@@ -14,6 +14,7 @@ import {
   type MappingView,
   type View,
 } from "@/bridge";
+import { AntiAfkTab } from "./AntiAfkTab";
 import { AutoClickerTab } from "./AutoClickerTab";
 import { AddProfileDialog, MappingDialog, SettingsDialog, SocdDialog } from "./Dialogs";
 import { MacrosTab } from "./MacrosTab";
@@ -40,6 +41,7 @@ const TOOLS = [
   { value: "typer", label: "Typer", note: "Off stops the typing shortcut." },
   { value: "macros", label: "Macros", note: "Off stops every macro shortcut." },
   { value: "replay", label: "Replayer", note: "Off stops recording and replay." },
+  { value: "antiafk", label: "Anti-AFK", note: "Off stops the movements and their shortcut." },
 ];
 
 /** The tab the window was last left on, kept beside the palette. */
@@ -72,7 +74,7 @@ function ToolMark({ on }: { on: boolean }) {
 }
 
 /**
- * The five tool switches, in one place in the header instead of each tab growing
+ * The tool switches, in one place in the header instead of each tab growing
  * its own. The menu surface is the interior popover: it anchors itself to the
  * trigger, closes on an outside press, gives Escape back to the trigger and puts
  * focus in the panel. This used to do that by hand, and only partly: no outside
@@ -323,8 +325,9 @@ export function App() {
     typer: view.typer_enabled,
     macros: view.macros_enabled,
     replay: view.replay_enabled,
+    antiafk: view.antiAfkEnabled,
   };
-  // The same five switches, drawn once in the header. The strip keeps the dot,
+  // The same switches, drawn once in the header. The strip keeps the dot,
   // which is a status rather than a control, so there is one place to flip them.
   const tools = TOOLS.map((tool) => ({ ...tool, on: toolOn[tool.value] }));
   const tabs = TOOLS.map((tool) => ({
@@ -431,6 +434,8 @@ export function App() {
               run={run}
               onError={setError}
             />
+          ) : value === "antiafk" ? (
+            <AntiAfkTab view={view} run={run} />
           ) : value === "typer" ? (
             <TyperTab view={view} run={run} onError={setError} />
           ) : value === "replay" ? (

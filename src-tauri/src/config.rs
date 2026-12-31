@@ -106,6 +106,14 @@ pub struct Settings {
     /// written before the clicker existed still loads.
     #[serde(default)]
     pub clicker: crate::clicker::ClickerSettings,
+    #[serde(default = "on_by_default")]
+    pub anti_afk_enabled: bool,
+    /// Starts and stops anti-AFK. Whether it is on is not saved: it always
+    /// opens off.
+    #[serde(default)]
+    pub anti_afk_hotkey: String,
+    #[serde(default)]
+    pub anti_afk: crate::anti_afk::AntiAfkSettings,
     /// The macro list, defaulted for the same reason.
     #[serde(default)]
     pub macros: Vec<crate::macros::Macro>,
@@ -149,6 +157,9 @@ impl Default for Settings {
             hook_enabled: true,
             profiles: vec![Profile::global()],
             clicker: crate::clicker::ClickerSettings::default(),
+            anti_afk_enabled: true,
+            anti_afk_hotkey: String::new(),
+            anti_afk: Default::default(),
             macros: Vec::new(),
             typer: crate::typer::TyperSettings::default(),
             replay: crate::replay::ReplaySettings::default(),
@@ -212,6 +223,19 @@ impl Settings {
             ),
             profiles: read_section(document, "profiles", defaults.profiles, &mut notes),
             clicker: read_section(document, "clicker", defaults.clicker, &mut notes),
+            anti_afk_hotkey: read_section(
+                document,
+                "anti_afk_hotkey",
+                defaults.anti_afk_hotkey,
+                &mut notes,
+            ),
+            anti_afk_enabled: read_section(
+                document,
+                "anti_afk_enabled",
+                defaults.anti_afk_enabled,
+                &mut notes,
+            ),
+            anti_afk: read_section(document, "anti_afk", defaults.anti_afk, &mut notes),
             macros: read_section(document, "macros", defaults.macros, &mut notes),
             typer: read_section(document, "typer", defaults.typer, &mut notes),
             replay: read_section(document, "replay", defaults.replay, &mut notes),

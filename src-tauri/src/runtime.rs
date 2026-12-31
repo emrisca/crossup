@@ -335,6 +335,34 @@ pub fn register_shortcuts(runtime: &Arc<Runtime>, app: &AppHandle, settings: &Se
         }
     }
 
+    if settings.anti_afk_enabled && !settings.anti_afk_hotkey.trim().is_empty() {
+        let accelerator = settings.anti_afk_hotkey.clone();
+        if let Some((button, mods)) = mouse_hotkeys::parse(&accelerator) {
+            mouse.push(mouse_hotkeys::Binding {
+                button,
+                mods,
+                action: mouse_hotkeys::Action::AntiAfk,
+            });
+        } else {
+            match Shortcut::from_str(&accelerator) {
+                Ok(shortcut) => {
+                    let runtime = Arc::clone(runtime);
+                    let result = shortcuts.on_shortcut(shortcut, move |_, _, event| {
+                        if event.state == ShortcutState::Pressed {
+                            crate::anti_afk::toggle(&runtime);
+                        }
+                    });
+                    if let Err(error) = result {
+                        errors.push(format!("the anti-AFK shortcut “{accelerator}”: {error}"));
+                    }
+                }
+                Err(error) => errors.push(format!(
+                    "the anti-AFK shortcut “{accelerator}” is not one I understand ({error})"
+                )),
+            }
+        }
+    }
+
     // The typer's start/stop shortcut. It shares the one run slot, so pressing
     // it while the clicker is going is refused with a message rather than
     // quietly doing nothing.
@@ -558,7 +586,7 @@ pub fn apply_tool(
     enabled: bool,
     exempt: Option<&str>,
 ) -> Result<(), String> {
-    if !matches!(tool, "clicker" | "remapper" | "macros" | "typer" | "replay") {
+    if !matches!(tool, "clicker" | "remapper" | "macros" | "typer" | "replay" | "antiafk") {
         return Err(format!("there is no tool called “{tool}”"));
     }
     let (settings, actions) = {
@@ -584,6 +612,10 @@ pub fn apply_tool(
                 shared.settings.typer_enabled = enabled;
                 Vec::new()
             }
+            "antiafk" => {
+                shared.settings.anti_afk_enabled = enabled;
+                Vec::new()
+            }
             _ => {
                 shared.settings.replay_enabled = enabled;
                 Vec::new()
@@ -595,6 +627,10 @@ pub fn apply_tool(
     hook::send_public(&actions);
 
     if !enabled {
+        // Not a run in the slot, so it is stopped on its own.
+        if tool == "antiafk" {
+            crate::anti_afk::stop();
+        }
         let running = runtime.running();
         let stop_it = match tool {
             "clicker" => running.as_deref() == Some(CLICKER),

@@ -142,6 +142,8 @@ pub enum Action {
     Clicker { hold: bool },
     /// Start or stop the typer.
     Typer,
+    /// Switch anti-AFK on or off.
+    AntiAfk,
     /// Run a macro. Held only on the way down, like the keyboard version.
     Macro { id: String, name: String },
     /// Begin or end a recording, whichever is not happening.
@@ -276,6 +278,7 @@ pub fn dispatch(message: u32, mouse_data: u32) {
             Action::Clicker { hold } => {
                 crate::runtime::clicker_shortcut(&app, &runtime, hold, true, Some(button));
             }
+            Action::AntiAfk => crate::anti_afk::toggle(&runtime),
             Action::Typer => {
                 crate::runtime::typer_shortcut(&app, &runtime);
             }

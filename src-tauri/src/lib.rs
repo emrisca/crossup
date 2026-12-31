@@ -9,6 +9,7 @@
 //! only one of them is driving the desktop at a time.
 
 mod autostart;
+mod anti_afk;
 mod clicker;
 pub mod clipboard;
 mod config;
@@ -153,6 +154,12 @@ struct View {
     log: Vec<String>,
     keys: Vec<KeyView>,
     clicker: ClickerSettings,
+    #[serde(rename = "antiAfkHotkey")]
+    anti_afk_hotkey: String,
+    #[serde(rename = "antiAfkEnabled")]
+    anti_afk_enabled: bool,
+    #[serde(rename = "antiAfk")]
+    anti_afk: anti_afk::AntiAfkSettings,
     macros: Vec<MacroView>,
     /// The typer's draft and pace, and whether the tool is on.
     typer: TyperSettings,
@@ -171,6 +178,9 @@ fn view_of(shared: &Shared) -> View {
     View {
         autostart: autostart::view(&shared.settings.autostart_exe),
         clicker: shared.settings.clicker.clone(),
+        anti_afk_hotkey: shared.settings.anti_afk_hotkey.clone(),
+        anti_afk_enabled: shared.settings.anti_afk_enabled,
+        anti_afk: shared.settings.anti_afk,
         macros: shared
             .settings
             .macros
@@ -359,6 +369,57 @@ fn start_clicker(
     }
     runtime::start_clicker(&runtime, settings.clicker)?;
     Ok(snapshot(state))
+}
+
+#[tauri::command]
+fn anti_afk_status() -> anti_afk::Status {
+    anti_afk::status()
+}
+
+#[tauri::command]
+fn set_anti_afk(
+    state: State<'_, SharedState>,
+    runtime: State<'_, RuntimeState>,
+    on: bool,
+) -> anti_afk::Status {
+    if on && state.lock().unwrap().settings.anti_afk_enabled {
+        anti_afk::start(&runtime);
+    } else {
+        anti_afk::stop();
+    }
+    anti_afk::status()
+}
+
+#[tauri::command]
+fn save_anti_afk(
+    app: AppHandle,
+    state: State<'_, SharedState>,
+    settings: anti_afk::AntiAfkSettings,
+) -> View {
+    {
+        let mut shared = state.lock().unwrap();
+        shared.settings.anti_afk = settings;
+        save(&app, &shared);
+    }
+    anti_afk::configure(settings);
+    snapshot(state)
+}
+
+#[tauri::command]
+fn save_anti_afk_hotkey(
+    app: AppHandle,
+    state: State<'_, SharedState>,
+    runtime: State<'_, RuntimeState>,
+    hotkey: String,
+) -> View {
+    let settings = {
+        let mut shared = state.lock().unwrap();
+        shared.settings.anti_afk_hotkey = hotkey;
+        save(&app, &shared);
+        shared.settings.clone()
+    };
+    runtime::register_shortcuts(&runtime, &app, &settings);
+    snapshot(state)
 }
 
 /// Stop whatever is running — the clicker or a macro.
@@ -1496,6 +1557,10 @@ fn import_settings(
         save(&app, &shared);
         shared.settings.clone()
     };
+    anti_afk::configure(settings.anti_afk);
+    if !settings.anti_afk_enabled {
+        anti_afk::stop();
+    }
     // The profiles in front may have changed, and so may every macro shortcut.
     retarget(&state);
     runtime::register_shortcuts(&runtime, &app, &settings);
@@ -1655,6 +1720,7 @@ pub fn run() {
             let _ = replay::install_badge(app.handle());
             // The clicker's start shortcut and every enabled macro's shortcut.
             runtime::register_shortcuts(&runtime, app.handle(), &settings);
+            anti_afk::configure(settings.anti_afk);
 
             let show = MenuItem::with_id(app, "show", "Open Hitboxer", true, None::<&str>)?;
             let stop = MenuItem::with_id(app, "stop", "Stop clicker and macros", true, None::<&str>)?;
@@ -1677,6 +1743,7 @@ pub fn run() {
                 "stop" => {
                     let runtime: State<'_, RuntimeState> = app.state();
                     runtime.stop();
+                    anti_afk::stop();
                 }
                 "quit" => {
                     save_shape(app);
@@ -1752,6 +1819,10 @@ pub fn run() {
             import_settings,
             activity,
             save_clicker,
+            anti_afk_status,
+            set_anti_afk,
+            save_anti_afk_hotkey,
+            save_anti_afk,
             start_clicker,
             stop_activity,
             dismiss_notices,

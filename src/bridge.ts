@@ -319,6 +319,18 @@ export type AutostartView = {
   running: string;
 };
 
+export type AntiAfkSettings = {
+  minSecs: number;
+  maxSecs: number;
+  moveMouse: boolean;
+  movePixels: number;
+  turnCamera: boolean;
+  cameraPixels: number;
+  walk: boolean;
+  walkMs: number;
+  quietSecs: number;
+};
+
 export type View = {
   profiles: ProfileView[];
   /** The Remapper's switch. */
@@ -332,6 +344,9 @@ export type View = {
   log: string[];
   keys: KeyView[];
   clicker: ClickerSettings;
+  antiAfkHotkey: string;
+  antiAfkEnabled: boolean;
+  antiAfk: AntiAfkSettings;
   macros: MacroView[];
   typer: TyperSettings;
   typer_enabled: boolean;
@@ -1200,6 +1215,19 @@ let mock: View = {
   program: "Crossup (preview)",
   log: [],
   clicker: { ...DEFAULT_CLICKER },
+  antiAfkHotkey: "",
+  antiAfkEnabled: true,
+  antiAfk: {
+    minSecs: 120,
+    maxSecs: 300,
+    moveMouse: true,
+    movePixels: 60,
+    turnCamera: true,
+    cameraPixels: 350,
+    walk: false,
+    walkMs: 500,
+    quietSecs: 10,
+  },
   typer: { ...DEFAULT_TYPER, text: SAMPLE_TYPER_TEXT },
   replay: {
     recordings: [
@@ -1291,6 +1319,8 @@ const UNIT_MS: Record<RateUnit, number> = {
 
 const clicksPerSecond = (settings: ClickerSettings): number =>
   ((settings.rate || 0) * (settings.doubleClick ? 2 : 1) * 1_000) / UNIT_MS[settings.rateUnit];
+
+let mockAntiAfk = false;
 
 /** A stand-in that counts up the way the real engine would. */
 function mockStart(running: string, requestedCps: number, source: string) {
@@ -1544,6 +1574,17 @@ async function mockCall<T>(command: string, args?: Record<string, unknown>): Pro
   const profile = String(args?.profile ?? "");
 
   switch (command) {
+    case "anti_afk_status":
+      return { on: mockAntiAfk, nudges: 0 } as T;
+    case "set_anti_afk":
+      mockAntiAfk = Boolean(args?.on);
+      return { on: mockAntiAfk, nudges: 0 } as T;
+    case "save_anti_afk":
+      mock = { ...mock, antiAfk: args?.settings as View["antiAfk"] };
+      return structuredClone(mock) as T;
+    case "save_anti_afk_hotkey":
+      mock = { ...mock, antiAfkHotkey: String(args?.hotkey ?? "") };
+      return structuredClone(mock) as T;
     case "activity":
       return structuredClone(mockActivity) as T;
     case "replay_state":
@@ -1708,6 +1749,10 @@ async function mockCall<T>(command: string, args?: Record<string, unknown>): Pro
       // show a typer still typing after its switch says off.
       const enabled = Boolean(args?.enabled);
       switch (args?.tool) {
+        case "antiafk":
+          mock = { ...mock, antiAfkEnabled: enabled };
+          if (!enabled) mockAntiAfk = false;
+          break;
         case "remapper":
           mock = { ...mock, hook_enabled: enabled };
           break;
