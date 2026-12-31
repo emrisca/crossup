@@ -1,51 +1,38 @@
+<p align="center"><img src="docs/banner.png" alt="Crossup: input tools for Windows" width="100%"></p>
+
 # Crossup
 
-Crossup puts five Windows input tools in one Tauri window. Only one tool drives the desktop at a time.
+Remap keys, auto click, type, run macros and replay your input, all from one Windows app.
 
-![Crossup Auto Clicker in dark mode](docs/crossup.png)
+![Crossup's auto clicker](docs/crossup.png)
 
-## Tools
+## Download
 
-| Tool | Function |
+Get the file ending in `x64-setup.exe` from the [latest release](https://github.com/emrisca/crossup/releases/latest) and run it. Windows may warn you the first time. Crossup tells you when an update is ready and installs it only if you click **Update now**.
+
+## The tools
+
+| Tool | What it does |
 | --- | --- |
-| **Remapper** | Remaps keys and applies four SOCD modes (`Opposite`, `No repress`, `Neutral`, `Remap`) per program or globally. |
-| **Auto clicker** | Clicks a mouse button or key at a set rate with duty cycle, random rate, double clicks, click points, failsafes, and stop zones. |
-| **Typer** | Types text into the front window at a human pace with typos, pauses, deadlines, and a focus guard. |
-| **Macros** | Runs input sequences from a drag-and-drop block tree with waits, loops, conditions, and screen picture checks. |
-| **Replayer** | Records mouse movement, clicks, wheel events, and key presses, then replays them once or in a loop. |
+| **Remapper** | Changes what keys do, per program or everywhere, with SOCD modes for opposite directions |
+| **Auto clicker** | Clicks a mouse button or key at the rate you set, with stop zones and failsafes |
+| **Typer** | Types your text at a human pace, typos and pauses included |
+| **Macros** | Builds input sequences by dragging blocks, with waits, loops and conditions |
+| **Replayer** | Records your mouse and keyboard, then plays it back |
+| **Anti-AFK** | Makes small random mouse, camera and WASD movements while you are away |
 
-Crossup uses React for the interface and Rust for Windows input hooks, input simulation, and tool engines.
+Press **Esc** three times to stop the auto clicker or Anti-AFK.
 
-## Build and test
+## Good to know
 
-`src-tauri/rust-toolchain.toml` pins the MSVC toolchain because `windows-gnu` fails to build.
+- Many games ban auto clickers, macros, SOCD cleaning and anti-AFK tools. Use Crossup only where the rules allow it.
+- Crossup watches your keystrokes to do its job, so antivirus software may object.
+- Some games run with higher privileges, and Crossup then needs to run as administrator.
+- Your settings stay on your PC, in `%APPDATA%\dev.crossup.app\settings.json`.
 
-Install dependencies, then run or build the desktop app:
+## More
 
-```bash
-npm install
-npm run tauri dev
-npm run tauri build
-```
-
-Run the Rust tests and TypeScript check:
-
-```bash
-cd src-tauri && cargo test
-npx tsc --noEmit
-```
-
-## Settings and updates
-
-- Crossup saves all profiles, macros, recordings, and tool settings to `%APPDATA%\dev.crossup.app\settings.json`.
-- A second launch raises the open window and exits so two hooks never fight over the same keys.
-- Crossup checks GitHub releases for updates at launch and every six hours. You must click **Update now** to install an update.
-
-## Caveats
-
-- Crossup hooks every keystroke, so antivirus software may object.
-- Some competitive games ban SOCD cleaning, auto clickers, and macros. Use Crossup only where rules allow it.
-- Games that read input at a higher privilege level may require administrator rights.
+[Building it yourself](docs/development.md)
 
 ## Credits
 
